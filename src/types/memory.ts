@@ -6,7 +6,7 @@ export interface Memory {
   type: string;
   createdAt: string;
   updatedAt: string;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
   containerTags?: string[];
 }
 

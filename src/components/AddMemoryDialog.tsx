@@ -10,6 +10,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 interface AddMemoryDialogProps {
   isOpen: boolean;
   onClose: () => void;
+  onAdded?: () => void;
 }
 
 type Tab = 'note' | 'url' | 'file';
@@ -34,7 +35,7 @@ const getFileIcon = (file: File) => {
   return <FileText className="w-6 h-6" />;
 };
 
-export function AddMemoryDialog({ isOpen, onClose }: AddMemoryDialogProps) {
+export function AddMemoryDialog({ isOpen, onClose, onAdded }: AddMemoryDialogProps) {
   const [activeTab, setActiveTab] = useState<Tab>('note');
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -109,6 +110,8 @@ export function AddMemoryDialog({ isOpen, onClose }: AddMemoryDialogProps) {
 
       if (response?.ok) {
         setIsSuccess(true);
+        // Trigger refresh immediately so the new (queued) memory appears
+        onAdded?.();
         setTimeout(() => {
           setIsSuccess(false);
           onClose();
@@ -117,7 +120,7 @@ export function AddMemoryDialog({ isOpen, onClose }: AddMemoryDialogProps) {
           setUrl('');
           setFile(null);
           setError(null);
-        }, 1500);
+        }, 500);
       } else {
         const data = await response?.json();
         setError(data?.error || 'Failed to save');

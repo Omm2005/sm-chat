@@ -31,7 +31,7 @@ export async function POST(req: Request) {
     // Use memories.add with the file content as a data URL
     const result = await client.memories.add({
       content: dataUrl,
-      containerTags: [session.user.id, 'file'],
+      containerTags: [session.user.id],
       metadata: {
         filename: file.name,
         fileType: contentType,

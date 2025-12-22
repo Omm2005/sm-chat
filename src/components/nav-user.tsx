@@ -2,6 +2,7 @@
 import {
   BadgeCheck,
   Bell,
+  ChevronsUpDown,
   CreditCard,
   LogOut,
   Sparkles,
@@ -23,7 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ThemeSwitcher } from '@/components/ui/shadcn-io/theme-switcher'
-import { useSession } from "next-auth/react"
+import { useSession, signOut } from "next-auth/react"
 interface UserData {
   name: string
   email: string
@@ -59,10 +60,19 @@ export function NavUser(props: Props) {
   return (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-              <Avatar className="h-8 w-8 rounded-lg">
-                <AvatarImage src={userData.avatar} alt={userData.name} />
+            <div 
+            className="flex justify-center items-center cursor-pointer gap-2 p-2 rounded-2xl bg-muted data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+            >
+                <Avatar className="h-10 w-10 rounded-lg">
+                <AvatarImage src={user.image!} alt={user.name!} />
                 <AvatarFallback className="rounded-lg">CN</AvatarFallback>
               </Avatar>
+              <div className="grid flex-1 text-left text-sm leading-tight">
+                <span className="truncate text-[10px] text-muted-foreground">Account</span>
+                <span className="truncate font-semibold">{user.name}</span>
+              </div>
+              <ChevronsUpDown className="ml-auto size-4" />
+            </div>
           </DropdownMenuTrigger>
           <DropdownMenuContent
             className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
@@ -112,7 +122,7 @@ export function NavUser(props: Props) {
                   <ThemeSwitcher className="ml-auto" />
                 </div>
             <DropdownMenuSeparator />
-            <DropdownMenuItem>
+            <DropdownMenuItem onClick={() => signOut()}>
               <LogOut />
               Log out
             </DropdownMenuItem>

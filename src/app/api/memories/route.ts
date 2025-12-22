@@ -22,9 +22,10 @@ export async function POST(req: Request) {
   try {
     const response = await client.memories.add({
       content,
-      containerTags: [session.user.id, 'note'],
+      containerTags: [session.user.id],
     });
 
+    console.log("Memory added:", response);
     return NextResponse.json({ success: true, memory: response });
   } catch (error) {
     console.error("Failed to add memory:", error);

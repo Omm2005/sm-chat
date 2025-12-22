@@ -44,14 +44,14 @@ export default function RootLayout({
               </ChatProvider>
             </SidebarProvider>
             {/* Noise blob accent */}
-            <Image
+            {/* <Image
               src={blob}
               alt="Blob"
               width={blob.width}
               height={blob.height}
               aria-hidden
-              className="pointer-events-none fixed -left-32 -bottom-40 opacity-80 dark:opacity-60 blur-3xl"
-            />
+              className="pointer-events-none fixed -left-32 -bottom-40 opacity-80 dark:opacity-60 blur-3xl z-0"
+            /> */}
           </ThemeProvider>
         </SessionProvider>
       </body>

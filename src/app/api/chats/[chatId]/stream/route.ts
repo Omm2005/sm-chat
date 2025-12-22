@@ -5,7 +5,6 @@ import { db } from "@/server/db";
 import { chats } from "@/server/db/schema";
 import { eq, and } from "drizzle-orm";
 import { NextResponse } from "next/server";
-//@ts-ignore
 import { withSupermemory } from "@supermemory/tools/ai-sdk"
 
 export async function POST(
@@ -31,7 +30,9 @@ export async function POST(
   const { messages }: { messages: UIMessage[] } = await req.json();
 
   const result = streamText({
-    model: withSupermemory(google("gemini-2.5-flash"), session.user.id as string),
+    model: withSupermemory(google("gemini-2.5-flash"), session.user.id as string, {
+        addMemory: "always"
+    }),
     messages: convertToModelMessages(messages),
   });
 

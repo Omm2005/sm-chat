@@ -25,9 +25,17 @@ export async function POST(req: Request) {
       order,
     });
 
+    const memories = (response.memories || []).map((memory) => ({
+      ...memory,
+      containerTags: (memory.containerTags || []).filter(
+        (tag) => tag !== session.user.id
+      ),
+    }));
+
+    console.log("Memories listed:", memories.length);
     return NextResponse.json({
       success: true,
-      memories: response.memories,
+      memories,
       pagination: response.pagination,
     });
   } catch (error) {

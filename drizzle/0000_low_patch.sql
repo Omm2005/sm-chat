@@ -21,6 +21,13 @@ CREATE TABLE "chat" (
 	"updatedAt" timestamp with time zone NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE "memory_space" (
+	"memoryId" varchar(255) NOT NULL,
+	"spaceId" varchar(255) NOT NULL,
+	"createdAt" timestamp with time zone NOT NULL,
+	CONSTRAINT "memory_space_memoryId_spaceId_pk" PRIMARY KEY("memoryId","spaceId")
+);
+--> statement-breakpoint
 CREATE TABLE "message" (
 	"id" varchar(255) PRIMARY KEY NOT NULL,
 	"chatId" varchar(255) NOT NULL,
@@ -43,6 +50,14 @@ CREATE TABLE "session" (
 	"expires" timestamp with time zone NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE "space" (
+	"id" varchar(255) PRIMARY KEY NOT NULL,
+	"userId" varchar(255) NOT NULL,
+	"name" varchar(255) NOT NULL,
+	"createdAt" timestamp with time zone NOT NULL,
+	"updatedAt" timestamp with time zone NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "user" (
 	"id" varchar(255) PRIMARY KEY NOT NULL,
 	"name" varchar(255),
@@ -60,14 +75,19 @@ CREATE TABLE "verification_token" (
 --> statement-breakpoint
 ALTER TABLE "account" ADD CONSTRAINT "account_userId_user_id_fk" FOREIGN KEY ("userId") REFERENCES "public"."user"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "chat" ADD CONSTRAINT "chat_userId_user_id_fk" FOREIGN KEY ("userId") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "memory_space" ADD CONSTRAINT "memory_space_spaceId_space_id_fk" FOREIGN KEY ("spaceId") REFERENCES "public"."space"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "message" ADD CONSTRAINT "message_chatId_chat_id_fk" FOREIGN KEY ("chatId") REFERENCES "public"."chat"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "post" ADD CONSTRAINT "post_createdById_user_id_fk" FOREIGN KEY ("createdById") REFERENCES "public"."user"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "session" ADD CONSTRAINT "session_userId_user_id_fk" FOREIGN KEY ("userId") REFERENCES "public"."user"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "space" ADD CONSTRAINT "space_userId_user_id_fk" FOREIGN KEY ("userId") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "account_user_id_idx" ON "account" USING btree ("userId");--> statement-breakpoint
 CREATE INDEX "chat_user_id_idx" ON "chat" USING btree ("userId");--> statement-breakpoint
 CREATE INDEX "chat_created_at_idx" ON "chat" USING btree ("createdAt");--> statement-breakpoint
+CREATE INDEX "memory_space_space_idx" ON "memory_space" USING btree ("spaceId");--> statement-breakpoint
 CREATE INDEX "message_chat_id_idx" ON "message" USING btree ("chatId");--> statement-breakpoint
 CREATE INDEX "message_created_at_idx" ON "message" USING btree ("createdAt");--> statement-breakpoint
 CREATE INDEX "created_by_idx" ON "post" USING btree ("createdById");--> statement-breakpoint
 CREATE INDEX "name_idx" ON "post" USING btree ("name");--> statement-breakpoint
-CREATE INDEX "t_user_id_idx" ON "session" USING btree ("userId");
+CREATE INDEX "t_user_id_idx" ON "session" USING btree ("userId");--> statement-breakpoint
+CREATE INDEX "space_user_idx" ON "space" USING btree ("userId");--> statement-breakpoint
+CREATE UNIQUE INDEX "space_user_name_idx" ON "space" USING btree ("userId","name");

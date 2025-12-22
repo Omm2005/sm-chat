@@ -17,13 +17,14 @@ import {
   Globe,
   X,
   Trash2,
-  Plus,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { AddMemoryDialog } from '@/components/AddMemoryDialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { Memory, Pagination } from '@/types/memory';
+import { fetchMemories as fetchMemoriesQuery } from '@/lib/queries/memories';
+import { AddMemoryButton } from '../AddMemoryButton';
 
 interface MemoryPageClientProps {
   initialMemories: Memory[];
@@ -48,9 +49,10 @@ const getTypeIcon = (type: string) => {
 
 const getTypeColor = (type: string) => {
   switch (type) {
-    case 'webpage':
+    case 'text':
+      return 'bg-amber-500/10 text-amber-900 dark:text-amber-400';
     case 'url':
-      return 'bg-blue-500/10 text-blue-500';
+      return 'bg-blue-500/10 text-blue-500 dark:text-blue-400';
     case 'image':
       return 'bg-purple-500/10 text-purple-500';
     case 'video':
@@ -71,8 +73,20 @@ const formatDate = (dateString: string) => {
   });
 };
 
+const getMemoryTitle = (memory: Memory) => {
+  const metadataFilename =
+    typeof memory.metadata === 'object' &&
+    memory.metadata !== null &&
+    'filename' in memory.metadata &&
+    typeof (memory.metadata as Record<string, unknown>).filename === 'string'
+      ? (memory.metadata as { filename: string }).filename
+      : undefined;
+
+  return memory.title ?? metadataFilename ?? 'Untitled';
+};
+
 const MemoryCardSkeleton = () => (
-  <div className="p-5 bg-foreground/[0.02] border border-foreground/5 rounded-2xl">
+  <div className="p-5 bg-foreground/2 border border-foreground/5 rounded-2xl">
     <div className="flex items-center justify-between mb-3">
       <Skeleton className="h-5 w-20" />
       <Skeleton className="h-3 w-12" />
@@ -89,12 +103,26 @@ const MemoryCardSkeleton = () => (
 );
 
 const MemorySkeletonGrid = () => (
-  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+  <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,260px))] justify-center auto-rows-fr gap-4">
     {Array.from({ length: 6 }).map((_, idx) => (
       <MemoryCardSkeleton key={idx} />
     ))}
   </div>
 );
+
+const formatTag = (tag: string) => {
+  const normalized = tag.toLowerCase();
+
+  if (normalized === 'url') return { label: 'URL', className: 'bg-blue-500/10 text-blue-600 dark:text-blue-300' };
+  if (normalized === 'note') return { label: 'Note', className: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300' };
+  if (normalized === 'file') return { label: 'File', className: 'bg-purple-500/10 text-purple-600 dark:text-purple-300' };
+  if (normalized === 'image') return { label: 'Image', className: 'bg-pink-500/10 text-pink-600 dark:text-pink-300' };
+  if (normalized === 'video') return { label: 'Video', className: 'bg-orange-500/10 text-orange-600 dark:text-orange-300' };
+  if (normalized === 'pdf') return { label: 'PDF', className: 'bg-red-500/10 text-red-600 dark:text-red-300' };
+  if (normalized === 'text') return { label: 'Text', className: 'bg-amber-500/10 text-amber-600 dark:text-amber-300' };
+
+  return { label: tag, className: 'bg-foreground/5 text-muted-foreground' };
+};
 
 export default function MemoryPageClient({
   initialMemories,
@@ -108,7 +136,6 @@ export default function MemoryPageClient({
   const [selectedMemory, setSelectedMemory] = useState<Memory | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [isAddOpen, setIsAddOpen] = useState(false);
   const hasHydrated = useRef(false);
 
   const fetchMemories = useCallback(async (page: number = 1, options?: { silent?: boolean }) => {
@@ -116,16 +143,11 @@ export default function MemoryPageClient({
       setIsLoading(true);
     }
     try {
-      const res = await fetch('/api/memories/list', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ page, limit: 12 }),
-      });
-      
-      if (res.ok) {
-        const data = await res.json();
-        setMemories(data.memories || []);
-        setPagination(data.pagination ?? null);
+      const result = await fetchMemoriesQuery({ page, limit: 12 });
+      setMemories(result.memories || []);
+      setPagination(result.pagination ?? null);
+      if (result.error) {
+        console.error('Failed to fetch memories:', result.error);
       }
     } catch (error) {
       console.error('Failed to fetch memories:', error);
@@ -194,7 +216,7 @@ export default function MemoryPageClient({
   });
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-background">
+    <div className="flex-1 flex flex-col h-full bg-background relative">
       {/* Header */}
       <div className="px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-4">
@@ -224,7 +246,7 @@ export default function MemoryPageClient({
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto p-8">
+      <div className="flex-1 overflow-y-auto p-4 relative">
         {isLoading && memories.length === 0 ? (
           <MemorySkeletonGrid />
         ) : filteredMemories.length === 0 ? (
@@ -233,31 +255,27 @@ export default function MemoryPageClient({
               <Brain className="w-8 h-8 text-muted-foreground/30" />
             </div>
             <p className="text-sm text-muted-foreground mb-4">No memories yet</p>
-            <Button
-              onClick={() => setIsAddOpen(true)}
-              variant="outline"
-              size="sm"
-              className="gap-2 rounded-xl"
-            >
-              <Plus className="w-4 h-4" />
-              Add your first memory
-            </Button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,260px))] auto-rows-fr gap-3">
             <AnimatePresence mode="popLayout">
               {filteredMemories.map((memory, index) => (
-                <motion.button
-                  key={memory.id}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  transition={{ delay: index * 0.03 }}
-                  onClick={() => setSelectedMemory(memory)}
-                  className="group text-left p-5 bg-foreground/[0.02] hover:bg-foreground/[0.04] border border-foreground/5 hover:border-foreground/10 rounded-2xl transition-all"
-                >
-                  {/* Type badge */}
-                  <div className="flex items-center justify-between mb-3">
+                  <motion.button
+                    key={memory.id}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.95 }}
+                    transition={{ delay: index * 0.03 }}
+                    onClick={() => setSelectedMemory(memory)}
+                    className={cn(
+                      "group grid gap-3 text-left p-4 h-full min-h-50 bg-foreground/5 border border-foreground/10 rounded-xl transition-colors shadow-sm",
+                      memory.status !== 'done'
+                        ? "border-amber-300/60 bg-amber-50/60 dark:bg-amber-500/5 hover:border-amber-300/80 hover:bg-amber-50/80"
+                        : "hover:bg-foreground/10 hover:border-foreground/20"
+                    )}
+                  >
+                    {/* Type badge */}
+                    <div className="flex items-center justify-between mb-3">
                     <div className={cn(
                       "flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium",
                       getTypeColor(memory.type)
@@ -272,7 +290,7 @@ export default function MemoryPageClient({
 
                   {/* Title */}
                   <h3 className="font-medium text-sm mb-2 line-clamp-1 group-hover:text-foreground transition-colors">
-                    {memory.title || memory.metadata?.filename || 'Untitled'}
+                    {getMemoryTitle(memory)}
                   </h3>
 
                   {/* Preview */}
@@ -284,30 +302,21 @@ export default function MemoryPageClient({
 
                   {/* Tags */}
                   {(() => {
-                    const displayTags = (memory.containerTags || []).filter(tag => 
-                      !tag.match(/^[a-z0-9]{20,}$/i) && // Filter out user IDs
-                      tag !== 'default'
-                    ).map(tag => {
-                      // Format known tags nicely
-                      if (tag === 'url') return 'URL';
-                      if (tag === 'note') return 'Note';
-                      if (tag === 'file') return 'File';
-                      return tag;
-                    });
+                    const displayTags = (memory.containerTags || [])
+                      .filter(tag =>
+                        !tag.match(/^[a-z0-9]{20,}$/i) && // Filter out user IDs
+                        tag !== 'default'
+                      )
+                      .map(tag => formatTag(tag));
+
                     return displayTags.length > 0 && (
                       <div className="flex flex-wrap gap-1.5 mt-auto">
                         {displayTags.slice(0, 3).map((tag, i) => (
-                          <span 
+                          <span
                             key={i}
-                            className={cn(
-                              "text-[10px] px-2 py-0.5 rounded-md",
-                              tag === 'URL' ? 'bg-blue-500/10 text-blue-500' :
-                              tag === 'Note' ? 'bg-green-500/10 text-green-500' :
-                              tag === 'File' ? 'bg-purple-500/10 text-purple-500' :
-                              'bg-foreground/5 text-muted-foreground'
-                            )}
+                            className={cn("text-[10px] px-2 py-0.5 rounded-md", tag.className)}
                           >
-                            {tag.length > 12 ? `${tag.slice(0, 12)}...` : tag}
+                            {tag.label.length > 12 ? `${tag.label.slice(0, 12)}...` : tag.label}
                           </span>
                         ))}
                         {displayTags.length > 3 && (
@@ -321,9 +330,12 @@ export default function MemoryPageClient({
 
                   {/* Status indicator */}
                   {memory.status !== 'done' && (
-                    <div className="mt-3 flex items-center gap-1.5 text-yellow-500">
+                    <div className="mt-3 flex items-center gap-2 rounded-lg border border-amber-300/60 bg-amber-50/60 px-3 py-2 text-amber-700 dark:border-amber-500/40 dark:bg-amber-500/5 dark:text-amber-200">
                       <Loader2 className="w-3 h-3 animate-spin" />
-                      <span className="text-[10px] font-medium capitalize">{memory.status}</span>
+                      <div className="text-[11px] font-semibold tracking-wide uppercase">Queued</div>
+                      <span className="text-[10px] text-muted-foreground">
+                        Processing…
+                      </span>
                     </div>
                   )}
                 </motion.button>
@@ -387,7 +399,7 @@ export default function MemoryPageClient({
                     <span className="capitalize">{selectedMemory.type}</span>
                   </div>
                   <h2 className="text-lg font-semibold">
-                    {selectedMemory.title || selectedMemory.metadata?.filename || 'Untitled'}
+                    {getMemoryTitle(selectedMemory)}
                   </h2>
                   <p className="text-xs text-muted-foreground mt-1">
                     Added {formatDate(selectedMemory.createdAt)}
@@ -419,15 +431,13 @@ export default function MemoryPageClient({
 
                 {/* Tags */}
                 {(() => {
-                  const displayTags = (selectedMemory.containerTags || []).filter(tag => 
-                    !tag.match(/^[a-z0-9]{20,}$/i) && // Filter out user IDs
-                    tag !== 'default'
-                  ).map(tag => {
-                    if (tag === 'url') return 'URL';
-                    if (tag === 'note') return 'Note';
-                    if (tag === 'file') return 'File';
-                    return tag;
-                  });
+                  const displayTags = (selectedMemory.containerTags || [])
+                    .filter(tag =>
+                      !tag.match(/^[a-z0-9]{20,}$/i) && // Filter out user IDs
+                      tag !== 'default'
+                    )
+                    .map(tag => formatTag(tag));
+
                   return displayTags.length > 0 && (
                     <div className="mb-6">
                       <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
@@ -435,17 +445,11 @@ export default function MemoryPageClient({
                       </h3>
                       <div className="flex flex-wrap gap-2">
                         {displayTags.map((tag, i) => (
-                          <span 
+                          <span
                             key={i}
-                            className={cn(
-                              "text-xs px-3 py-1.5 rounded-lg",
-                              tag === 'URL' ? 'bg-blue-500/10 text-blue-500' :
-                              tag === 'Note' ? 'bg-green-500/10 text-green-500' :
-                              tag === 'File' ? 'bg-purple-500/10 text-purple-500' :
-                              'bg-foreground/5 text-foreground/70'
-                            )}
+                            className={cn("text-xs px-3 py-1.5 rounded-lg", tag.className)}
                           >
-                            {tag}
+                            {tag.label}
                           </span>
                         ))}
                       </div>
@@ -548,16 +552,7 @@ export default function MemoryPageClient({
           </div>
         )}
       </AnimatePresence>
-
-      {/* Add Memory Dialog */}
-      <AddMemoryDialog 
-        isOpen={isAddOpen} 
-        onClose={() => {
-          setIsAddOpen(false);
-          // Refresh memories after adding
-          setTimeout(() => fetchMemories(currentPage), 500);
-        }} 
-      />
+      <AddMemoryButton onAdded={() => {}} />
     </div>
   );
 }

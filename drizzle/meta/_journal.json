@@ -15,6 +15,13 @@
       "when": 1766473924096,
       "tag": "0001_marvelous_landau",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1766508241000,
+      "tag": "0002_nosy_amazoness",
+      "breakpoints": true
     }
   ]
 }

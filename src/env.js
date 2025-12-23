@@ -19,6 +19,7 @@ export const env = createEnv({
     BROWSER_USE_API_KEY: z.string(),
     NINJAS_API_KEY: z.string(),
     GET_PLACES_SKILL_ID: z.string(),
+    EVENTS_SKILL_ID: z.string(),
     NODE_ENV: z
       .enum(["development", "test", "production"])
       .default("development"),
@@ -48,6 +49,7 @@ export const env = createEnv({
     BROWSER_USE_API_KEY: process.env.BROWSER_USE_API_KEY,
     NINJAS_API_KEY: process.env.NINJAS_API_KEY,
     GET_PLACES_SKILL_ID: process.env.GET_PLACES_SKILL_ID,
+    EVENTS_SKILL_ID: process.env.EVENTS_SKILL_ID,
   },
   /**
    * Run `build` or `dev` with `SKIP_ENV_VALIDATION` to skip env validation. This is especially

@@ -15,6 +15,7 @@ export type Message = {
   chatId: string;
   role: string;
   content: string;
+  parts?: unknown;
   createdAt: string;
 };
 
@@ -29,7 +30,10 @@ type ChatContextType = {
   deleteChat: (chatId: string) => Promise<void>;
   updateChatTitle: (chatId: string, title: string) => Promise<void>;
   generateTitle: (chatId: string, firstMessage: string) => Promise<void>;
-  saveMessages: (chatId: string, messages: { id: string; role: string; content: string }[]) => Promise<void>;
+  saveMessages: (
+    chatId: string,
+    messages: { id: string; role: string; content: string; parts?: unknown }[],
+  ) => Promise<void>;
   loadChatMessages: (chatId: string) => Promise<Message[]>;
   clearCurrentChat: () => void;
 };
@@ -137,7 +141,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   // Save messages
   const saveMessages = useCallback(async (
     chatId: string,
-    messages: { id: string; role: string; content: string }[]
+    messages: { id: string; role: string; content: string; parts?: unknown }[]
   ) => {
     try {
       await fetch(`/api/chats/${chatId}/messages`, {

@@ -1,14 +1,16 @@
 'use client';
 
 import { useChat } from '@ai-sdk/react';
+import { motion } from 'framer-motion';
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { Send, Loader2, Bot, Plus, Trash2, Pencil, Check, History, Search, Link, FileUp, X, Brain, Paperclip, ChevronDown, AlertTriangle, CloudSun, Droplets, Wind, MapPin, Star, ExternalLink, Globe } from 'lucide-react';
+import { Send, Loader2, Bot, Plus, Trash2, Pencil, Check, History, Search, Link, FileUp, X, Brain, Paperclip, ChevronDown, AlertTriangle, CloudSun, Droplets, Wind, MapPin, Star, ExternalLink, Globe, Thermometer, File, CalendarDays, Clock, Video } from 'lucide-react';
 import Markdown from 'react-markdown';
 import { cn } from '@/lib/utils';
 import { useChatContext } from '@/hooks/use-chat-context';
 import { DefaultChatTransport, type UIMessage, isToolUIPart, getToolName, type ToolUIPart } from 'ai';
 import type { WeatherToolInput, WeatherToolOutput } from '@/lib/tools/weather';
 import type { PlacesToolInput, PlacesToolOutput } from '@/lib/tools/places';
+import type { EventsToolInput, EventsToolOutput } from '@/lib/tools/events';
 
 interface Attachment {
   type: 'url' | 'file' | 'text' | 'memory';
@@ -33,6 +35,10 @@ type ChatTools = {
   places: {
     input: PlacesToolInput;
     output: PlacesToolOutput;
+  };
+  events: {
+    input: EventsToolInput;
+    output: EventsToolOutput;
   };
 };
 
@@ -93,84 +99,128 @@ function WeatherToolCard({ part }: { part: ToolUIPart<ChatTools> }) {
   const input = (part.input ?? undefined) as WeatherToolInput | undefined;
   const output = (part.output ?? undefined) as WeatherToolOutput | undefined;
 
-  const stateLabel =
-    part.state === "output-available"
-      ? "Updated"
-      : part.state === "output-error"
-        ? "Error"
-        : "Fetching";
+  const isReady = part.state === "output-available" && Boolean(output);
+  const hasError = part.state === "output-error";
 
-  const stateClass = cn(
+  const statusLabel = hasError ? "Error" : isReady ? "Updated" : "Loading";
+  const statusClass = cn(
     "px-2 py-0.5 rounded-full text-[11px] font-medium capitalize",
-    part.state === "output-error"
+    hasError
       ? "bg-destructive/10 text-destructive"
-      : part.state === "output-available"
-        ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+      : isReady
+        ? "bg-emerald-500/20 text-emerald-300"
         : "bg-foreground/10 text-foreground/70"
   );
 
+  const skeletonBar = (className?: string) => (
+    <span className={cn("block rounded-full bg-foreground/10 animate-pulse", className ?? "h-3 w-16")} />
+  );
+
+  const location = output?.location || input?.city || "Weather";
+  const units = (output?.units || input?.units || "metric").toLowerCase();
+  const windUnit = units === "imperial" ? "mph" : "m/s";
+
+  const temperatureValue =
+    isReady && output && !Number.isNaN(output.temperature)
+      ? `${output.temperature.toFixed(0)}°`
+      : null;
+  const feelsLikeValue =
+    isReady && output && !Number.isNaN(output.feelsLike)
+      ? `${output.feelsLike.toFixed(0)}°`
+      : null;
+
+  const description = isReady
+    ? output?.description || "Clear skies"
+    : hasError
+      ? "Unable to load weather"
+      : "Fetching weather conditions";
+
+  const metrics = [
+    {
+      label: "Feels like",
+      value: feelsLikeValue,
+      icon: <Thermometer className="w-4 h-4 text-muted-foreground" />,
+    },
+    {
+      label: "Humidity",
+      value:
+        isReady && output && !Number.isNaN(output.humidity)
+          ? `${output.humidity}%`
+          : null,
+      icon: <Droplets className="w-4 h-4 text-muted-foreground" />,
+    },
+    {
+      label: "Wind",
+      value:
+        isReady && output && !Number.isNaN(output.windSpeed)
+          ? `${output.windSpeed.toFixed(1)} ${windUnit}`
+          : null,
+      icon: <Wind className="w-4 h-4 text-muted-foreground" />,
+    },
+    {
+      label: "Units",
+      value: units,
+      icon: <Globe className="w-4 h-4 text-muted-foreground" />,
+    },
+  ];
+
   return (
-    <div className="rounded-xl border border-foreground/10 bg-background/80 p-3 text-xs space-y-3">
+    <div className="rounded-2xl border border-foreground/10 bg-gradient-to-br from-slate-950/60 to-slate-900/40 p-4 text-xs space-y-4 shadow-lg">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-foreground/10 flex items-center justify-center">
+          <div className="w-8 h-8 rounded-xl bg-foreground/5 flex items-center justify-center">
             <CloudSun className="w-4 h-4 text-foreground/70" />
           </div>
-          <div className="space-y-0.5">
-            <p className="text-sm font-medium leading-tight">
-              {output?.location || input?.city || "Weather"}
-            </p>
-            <p className="text-[11px] text-muted-foreground">
-              {part.state === "output-available" ? "Current conditions" : "Waiting for weather"}
+          <div className="space-y-1">
+            {isReady ? (
+              <p className="text-sm font-medium leading-tight">{location}</p>
+            ) : (
+              skeletonBar("h-4 w-32")
+            )}
+            <p className="text-[11px] uppercase tracking-[0.3em] text-muted-foreground">
+              {hasError ? "Unable to refresh" : isReady ? "Current conditions" : "Fetching weather"}
             </p>
           </div>
         </div>
-        <span className={stateClass}>{stateLabel}</span>
+        <span className={statusClass}>{statusLabel}</span>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-[1fr_auto]">
+        <div className="space-y-2">
+          {temperatureValue ? (
+            <p className="text-4xl font-semibold leading-none">{temperatureValue}</p>
+          ) : (
+            skeletonBar("h-12 w-28")
+          )}
+          <p className="text-xs uppercase tracking-[0.4em] text-muted-foreground">
+            {isReady ? description : hasError ? "No weather data" : "Awaiting data"}
+          </p>
+        </div>
+        <div className="rounded-2xl bg-foreground/5 px-3 py-2 text-center text-[11px] text-muted-foreground">
+          <p className="text-[11px] uppercase tracking-[0.4em]">Description</p>
+          <p className="mt-1 text-sm text-foreground font-medium">
+            {isReady ? description : skeletonBar("h-3 w-20")}
+          </p>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-lg bg-foreground/5 px-3 py-2">
-          <p className="text-[11px] text-muted-foreground">Temperature</p>
-          <p className="text-lg font-semibold">
-            {output && !Number.isNaN(output.temperature)
-              ? `${output.temperature.toFixed(0)}°`
-              : "—"}
-          </p>
-          <p className="text-[11px] text-muted-foreground capitalize">
-            {output?.description || "—"}
-          </p>
-        </div>
-        <div className="rounded-lg bg-foreground/5 px-3 py-2">
-          <p className="text-[11px] text-muted-foreground">Feels like</p>
-          <p className="text-lg font-semibold">
-            {output && !Number.isNaN(output.feelsLike)
-              ? `${output.feelsLike.toFixed(0)}°`
-              : "—"}
-          </p>
-          <p className="text-[11px] text-muted-foreground">
-            {output?.units ? output.units : "metric"}
-          </p>
-        </div>
-        <div className="rounded-lg bg-foreground/5 px-3 py-2 flex items-start gap-2">
-          <Droplets className="w-4 h-4 mt-0.5 text-muted-foreground" />
-          <div>
-            <p className="text-[11px] text-muted-foreground">Humidity</p>
-            <p className="text-sm font-semibold">
-              {output && !Number.isNaN(output.humidity) ? `${output.humidity}%` : "—"}
+        {metrics.map(metric => (
+          <div
+            key={metric.label}
+            className="rounded-xl bg-foreground/5 px-3 py-3 space-y-1 text-[11px]"
+          >
+            <div className="flex items-center gap-2">
+              {metric.icon}
+              <span className="uppercase tracking-[0.3em] text-muted-foreground">
+                {metric.label}
+              </span>
+            </div>
+            <p className="text-sm font-semibold text-foreground">
+              {metric.value || skeletonBar("h-3 w-12")}
             </p>
           </div>
-        </div>
-        <div className="rounded-lg bg-foreground/5 px-3 py-2 flex items-start gap-2">
-          <Wind className="w-4 h-4 mt-0.5 text-muted-foreground" />
-          <div>
-            <p className="text-[11px] text-muted-foreground">Wind</p>
-            <p className="text-sm font-semibold">
-              {output && !Number.isNaN(output.windSpeed)
-                ? `${output.windSpeed.toFixed(1)} ${output.units === "imperial" ? "mph" : "m/s"}`
-                : "—"}
-            </p>
-          </div>
-        </div>
+        ))}
       </div>
 
       {part.errorText && (
@@ -280,6 +330,153 @@ function PlacesToolCard({ part }: { part: ToolUIPart<ChatTools> }) {
   );
 }
 
+function EventsToolCard({ part }: { part: ToolUIPart<ChatTools> }) {
+  const input = (part.input ?? undefined) as EventsToolInput | undefined;
+  const output = (part.output ?? undefined) as EventsToolOutput | undefined;
+  const events = output?.events || [];
+  const city = output?.city || input?.city || "";
+  const eventType = output?.event_type || input?.event_type || "all";
+  const count = output?.count ?? events.length;
+  const isLoading = part.state === "input-available";
+  const isError = part.state === "output-error";
+  const showSkeleton = isLoading || (!isError && !events.length && part.state !== "output-available");
+
+  const formatWhen = (event: EventsToolOutput["events"][number]) => {
+    const date = event.start_date;
+    const time = event.start_time?.slice(0, 5);
+    if (date && time) return `${date} • ${time}`;
+    return date || "TBD";
+  };
+
+  const title = city ? `Events in ${city}` : "Events";
+  const subtitle = eventType && eventType !== "all" ? `Type: ${eventType}` : undefined;
+
+  return (
+    <div className="rounded-lg border border-foreground/10 bg-background/80 text-xs p-3 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="space-y-0.5">
+          <p className="text-sm font-semibold flex items-center gap-1.5">
+            <CalendarDays className="w-4 h-4 text-foreground/70" />
+            {title}
+          </p>
+          {subtitle && <p className="text-[11px] text-muted-foreground">{subtitle}</p>}
+        </div>
+        <span className="text-[11px] text-muted-foreground">
+          {isLoading ? "Loading…" : isError ? "Error" : `${count} event${count === 1 ? "" : "s"}`}
+        </span>
+      </div>
+
+      <div className="divide-y divide-foreground/5 rounded-lg border border-foreground/5 overflow-hidden">
+        {showSkeleton &&
+          Array.from({ length: 3 }).map((_, idx) => (
+            <div key={idx} className="px-3 py-3 flex items-start gap-3 animate-pulse">
+              <div className="w-7 h-7 rounded-md bg-foreground/10" />
+              <div className="flex-1 space-y-1">
+                <div className="h-3 w-2/3 rounded bg-foreground/10" />
+                <div className="h-2.5 w-1/2 rounded bg-foreground/10" />
+              </div>
+            </div>
+          ))}
+
+        {!showSkeleton &&
+          events.map((event) => {
+            const venueLine = event.is_online
+              ? "Online"
+              : [event.venue?.name, event.venue?.city, event.venue?.region].filter(Boolean).join(" • ");
+
+            const badgeClass = (variant: "neutral" | "good" | "warn") =>
+              cn(
+                "inline-flex max-w-40 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium whitespace-nowrap truncate",
+                variant === "good"
+                  ? "bg-emerald-500/15 text-emerald-300"
+                  : variant === "warn"
+                    ? "bg-amber-500/15 text-amber-300"
+                    : "bg-foreground/10 text-foreground/70"
+              );
+
+            const mapsUrl = event.venue?.google_maps_url || "";
+
+            return (
+              <div key={event.id} className="px-3 py-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <a
+                      href={event.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="group flex w-full min-w-0 items-start gap-1 text-sm font-semibold leading-tight hover:underline"
+                    >
+                      <span className="min-w-0 flex-1 break-words whitespace-normal sm:truncate sm:whitespace-nowrap">
+                        {event.name}
+                      </span>
+                      <ExternalLink className="w-3.5 h-3.5 text-muted-foreground shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" />
+                    </a>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5" />
+                        {formatWhen(event)}
+                      </span>
+                      <span className="inline-flex items-center gap-1 min-w-0">
+                        {event.is_online ? (
+                          <Video className="w-3.5 h-3.5" />
+                        ) : (
+                          <MapPin className="w-3.5 h-3.5" />
+                        )}
+                        <span className="truncate">{venueLine || "Venue TBD"}</span>
+                      </span>
+                    </div>
+
+                    {event.summary && (
+                      <p className="text-[11px] text-muted-foreground leading-snug max-h-14 overflow-hidden">
+                        {event.summary}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-row flex-wrap items-center justify-end gap-2 shrink-0 sm:flex-col sm:items-end sm:gap-1">
+                    {event.is_sold_out ? (
+                      <span className={badgeClass("warn")}>Sold out</span>
+                    ) : event.is_free ? (
+                      <span className={badgeClass("good")}>Free</span>
+                    ) : (
+                      <span className={badgeClass("neutral")}>{event.price || "Tickets"}</span>
+                    )}
+
+                    {!event.is_online && mapsUrl && (
+                      <a
+                        href={mapsUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[11px] text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
+                      >
+                        <MapPin className="w-3.5 h-3.5" />
+                        Maps
+                      </a>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+
+        {!showSkeleton && !isError && events.length === 0 && (
+          <div className="px-3 py-3 text-[11px] text-muted-foreground">
+            No events found{city ? ` for ${city}` : ""}.
+          </div>
+        )}
+
+        {isError && part.errorText && (
+          <div className="px-3 py-2 flex items-start gap-2 bg-destructive/10 text-destructive">
+            <AlertTriangle className="w-3.5 h-3.5 mt-0.5" />
+            <span className="text-[11px] leading-snug">{part.errorText}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function Chat() {
   const [input, setInput] = useState('');
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
@@ -304,6 +501,7 @@ export function Chat() {
     deleteChat,
     updateChatTitle,
     selectChat,
+    clearCurrentChat,
   } = useChatContext();
 
   // Get current chat title
@@ -554,7 +752,10 @@ export function Chat() {
           const uiMessages: ChatMessage[] = dbMessages.map((msg) => ({
             id: msg.id,
             role: msg.role as 'user' | 'assistant',
-            parts: [{ type: 'text' as const, text: msg.content }],
+            parts:
+              Array.isArray(msg.parts) && msg.parts.length > 0
+                ? (msg.parts as ChatMessage["parts"])
+                : [{ type: 'text' as const, text: msg.content }],
           }));
           setMessages(uiMessages);
           // Track saved message IDs
@@ -591,6 +792,7 @@ export function Chat() {
         id: msg.id,
         role: msg.role,
         content: getMessageText(msg),
+        parts: msg.parts,
       }));
 
       saveMessages(currentChatId, messagesToSave);
@@ -607,10 +809,24 @@ export function Chat() {
     }
   }, [messages, status, currentChatId, saveMessages, generateTitle]);
 
-  const handleNewChat = async () => {
+  const handleNewChat = () => {
     isNewChat.current = false;
     pendingMessage.current = null;
-    await createChat();
+    pendingAttachments.current = [];
+    pendingAttachmentsForMessage.current = null;
+    setAttachments([]);
+    setMessageAttachments({});
+    setIsAddMenuOpen(false);
+    setShowUrlInput(false);
+    setUrlInput('');
+    setShowMemoryPicker(false);
+    setMemorySearch('');
+    setIsHistoryOpen(false);
+    setHistorySearch('');
+    setIsEditingTitle(false);
+    setEditedTitle('');
+    setInput('');
+    clearCurrentChat();
     setMessages([]);
     hasGeneratedTitle.current = false;
     savedMessageIds.current.clear();
@@ -690,7 +906,7 @@ export function Chat() {
         {/* Left: New Chat */}
         <button
           onClick={handleNewChat}
-          disabled={!currentChatId && messages.length === 0}
+          disabled={isLoadingMessages || messages.length === 0}
           className="flex items-center justify-center w-8 h-8 rounded-lg text-muted-foreground hover:text-foreground hover:bg-foreground/5 transition-colors disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
           title="New Chat"
         >
@@ -848,16 +1064,25 @@ export function Chat() {
             ))}
           </div>
         ) : messages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full text-muted-foreground/60 overflow-y-hidden">
-            <Bot className="w-8 h-8 mb-2" strokeWidth={1.5} />
-            <p className="text-sm">Start a conversation</p>
-          </div>
+            <motion.div
+              initial={{ opacity: 0, y: 32 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, ease: 'easeOut' }}
+              className="flex flex-col items-start justify-start h-full select-none p-10"
+              style={{ minHeight: '300px' }}
+            >
+              <h1 className="text-lg md:text-2xl font-bold text-foreground mb-2 text-center">Hello there!</h1>
+              <p className="text-md md:text-xl font-normal text-muted-foreground text-center">How can I help you today?</p>
+            </motion.div>
         ) : (
           messages.map(message => {
             const msgAttachments = messageAttachments[message.id] || [];
             const partsToRender = message.parts && message.parts.length > 0
               ? message.parts
               : [{ type: 'text' as const, text: getMessageText(message) }];
+            const assistantHasToolPart =
+              message.role === 'assistant' &&
+              partsToRender.some((part) => isToolUIPart(part));
             
             return (
               <div
@@ -873,10 +1098,12 @@ export function Chat() {
                 )}
                 <div
                   className={cn(
-                    'rounded-2xl text-sm max-w-[85%] px-3 py-2',
+                    'text-sm',
                     message.role === 'user'
-                      ? 'bg-foreground text-background rounded-tr-sm'
-                      : 'bg-foreground/5 rounded-tl-sm'
+                      ? 'rounded-2xl max-w-[85%] px-3 py-2 bg-foreground text-background rounded-tr-sm'
+                      : assistantHasToolPart
+                        ? 'max-w-full px-0 py-0 bg-transparent'
+                        : 'rounded-2xl max-w-[85%] px-3 py-2 bg-foreground/5 rounded-tl-sm'
                   )}
                 >
                   <div className="space-y-2">
@@ -913,6 +1140,14 @@ export function Chat() {
                         if (toolName === 'places') {
                           return (
                             <PlacesToolCard
+                              key={`${message.id}-tool-${idx}`}
+                              part={part as ToolUIPart<ChatTools>}
+                            />
+                          );
+                        }
+                        if (toolName === 'events') {
+                          return (
+                            <EventsToolCard
                               key={`${message.id}-tool-${idx}`}
                               part={part as ToolUIPart<ChatTools>}
                             />

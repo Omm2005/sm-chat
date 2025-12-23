@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 import { withSupermemory } from "@supermemory/tools/ai-sdk";
 import { weatherTool } from "@/lib/tools/weather";
 import { placesTool } from "@/lib/tools/places";
+import { eventsTool } from "@/lib/tools/events";
 
 export async function POST(req: Request) {
   const session = await auth();
@@ -40,6 +41,7 @@ export async function POST(req: Request) {
     tools: {
       weather: weatherTool,
       places: placesTool,
+      events: eventsTool,
     },
     messages: convertToModelMessages(messages),
   });

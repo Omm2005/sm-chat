@@ -29,12 +29,15 @@ export async function POST(
   // Insert messages
   if (newMessages && newMessages.length > 0) {
     await db.insert(messages).values(
-      newMessages.map((msg: { id: string; role: string; content: string }) => ({
-        id: msg.id,
-        chatId,
-        role: msg.role,
-        content: msg.content,
-      }))
+      newMessages.map(
+        (msg: { id: string; role: string; content: string; parts?: unknown }) => ({
+          id: msg.id,
+          chatId,
+          role: msg.role,
+          content: msg.content ?? "",
+          parts: msg.parts ?? null,
+        }),
+      ),
     );
   }
 

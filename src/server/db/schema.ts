@@ -156,6 +156,7 @@ export const messages = createTable(
       .references(() => chats.id, { onDelete: "cascade" }),
     role: d.varchar({ length: 50 }).notNull(), // 'user' | 'assistant'
     content: d.text().notNull(),
+    parts: d.jsonb().$type<unknown>(),
     createdAt: d
       .timestamp({ withTimezone: true })
       .$defaultFn(() => new Date())

@@ -8,7 +8,7 @@ import { useSidebar } from '@/hooks/use-sidebar'
 import Chat from './Chat'
 
 const MIN_WIDTH = 350
-const MAX_WIDTH = 800
+const MAX_WIDTH = 780
 const DEFAULT_WIDTH = 400
 
 const Sidebar = () => {

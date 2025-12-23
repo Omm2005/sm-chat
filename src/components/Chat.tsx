@@ -188,9 +188,9 @@ function PlacesToolCard({ part }: { part: ToolUIPart<ChatTools> }) {
   const output = (part.output ?? undefined) as PlacesToolOutput | undefined;
   const places = output?.places || [];
   const city = output?.city || input?.city || "";
-  const query = output?.query || input?.query || "";
+  const query = output?.query || "";
   const count = output?.count ?? places.length;
-  const isLoading = part.state === "input-submitted" || part.state === "output-generating";
+  const isLoading = part.state === "input-available";
   const isError = part.state === "output-error";
   const showSkeleton = isLoading || (!isError && !places.length && part.state !== "output-available");
 

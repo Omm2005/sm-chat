@@ -6,10 +6,17 @@ import { Plus } from 'lucide-react';
 import { AddMemoryDialog } from './AddMemoryDialog';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
+import { type Memory } from '@/types/memory';
 
-export function AddMemoryButton({ onAdded }: { onAdded?: () => void }) {
+export function AddMemoryButton({ onAdded }: { onAdded?: (memory?: Memory) => void }) {
   const [isMemoryDialogOpen, setIsMemoryDialogOpen] = useState(false);
   const isMobile = useIsMobile();
+
+  React.useEffect(() => {
+    const handler = () => setIsMemoryDialogOpen(true);
+    window.addEventListener('open-add-memory', handler);
+    return () => window.removeEventListener('open-add-memory', handler);
+  }, []);
 
   return (
     <>

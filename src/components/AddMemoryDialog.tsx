@@ -6,11 +6,12 @@ import { cn } from '@/lib/utils';
 import { Button } from './ui/button';
 import Markdown from 'react-markdown';
 import { motion, AnimatePresence } from 'framer-motion';
+import { type Memory } from '@/types/memory';
 
 interface AddMemoryDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  onAdded?: () => void;
+  onAdded?: (memory?: Memory) => void;
 }
 
 type Tab = 'note' | 'url' | 'file';
@@ -79,6 +80,7 @@ export function AddMemoryDialog({ isOpen, onClose, onAdded }: AddMemoryDialogPro
     
     try {
       let response;
+      let responseData: any = null;
 
       if (activeTab === 'note') {
         response = await fetch('/api/memories', {
@@ -108,10 +110,18 @@ export function AddMemoryDialog({ isOpen, onClose, onAdded }: AddMemoryDialogPro
         });
       }
 
+      if (response) {
+        try {
+          responseData = await response.json();
+        } catch (parseError) {
+          console.error('Failed to parse save response:', parseError);
+        }
+      }
+
       if (response?.ok) {
         setIsSuccess(true);
+        onAdded?.(responseData?.memory ?? responseData?.document);
         // Trigger refresh immediately so the new (queued) memory appears
-        onAdded?.();
         setTimeout(() => {
           setIsSuccess(false);
           onClose();
@@ -122,8 +132,7 @@ export function AddMemoryDialog({ isOpen, onClose, onAdded }: AddMemoryDialogPro
           setError(null);
         }, 500);
       } else {
-        const data = await response?.json();
-        setError(data?.error || 'Failed to save');
+        setError(responseData?.error || 'Failed to save');
       }
     } catch (err) {
       console.error('Failed to save:', err);

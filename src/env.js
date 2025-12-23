@@ -15,6 +15,10 @@ export const env = createEnv({
     AUTH_GOOGLE_SECRET: z.string(),
     DATABASE_URL: z.string().url(),
     GOOGLE_GENERATIVE_AI_API_KEY: z.string(),
+    OPENWEATHERMAP_API_KEY: z.string(),
+    BROWSER_USE_API_KEY: z.string(),
+    NINJAS_API_KEY: z.string(),
+    GET_PLACES_SKILL_ID: z.string(),
     NODE_ENV: z
       .enum(["development", "test", "production"])
       .default("development"),
@@ -39,7 +43,11 @@ export const env = createEnv({
     AUTH_GOOGLE_SECRET: process.env.AUTH_GOOGLE_SECRET,
     DATABASE_URL: process.env.DATABASE_URL,
     GOOGLE_GENERATIVE_AI_API_KEY: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+    OPENWEATHERMAP_API_KEY: process.env.OPENWEATHERMAP_API_KEY,
     NODE_ENV: process.env.NODE_ENV,
+    BROWSER_USE_API_KEY: process.env.BROWSER_USE_API_KEY,
+    NINJAS_API_KEY: process.env.NINJAS_API_KEY,
+    GET_PLACES_SKILL_ID: process.env.GET_PLACES_SKILL_ID,
   },
   /**
    * Run `build` or `dev` with `SKIP_ENV_VALIDATION` to skip env validation. This is especially

@@ -5,7 +5,9 @@ import { db } from "@/server/db";
 import { chats } from "@/server/db/schema";
 import { eq, and } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { withSupermemory } from "@supermemory/tools/ai-sdk"
+import { withSupermemory } from "@supermemory/tools/ai-sdk";
+import { weatherTool } from "@/lib/tools/weather";
+import { placesTool } from "@/lib/tools/places";
 
 export async function POST(
   req: Request,
@@ -33,6 +35,10 @@ export async function POST(
     model: withSupermemory(google("gemini-2.5-flash"), session.user.id as string, {
         addMemory: "always"
     }),
+    tools: {
+      weather: weatherTool,
+      places: placesTool,
+    },
     messages: convertToModelMessages(messages),
   });
 

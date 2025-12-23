@@ -2,11 +2,13 @@
 
 import { useChat } from '@ai-sdk/react';
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { Send, Loader2, Bot, Plus, Trash2, Pencil, Check, History, Search, Link, FileUp, X, FileText, Brain, Paperclip, ChevronDown } from 'lucide-react';
+import { Send, Loader2, Bot, Plus, Trash2, Pencil, Check, History, Search, Link, FileUp, X, Brain, Paperclip, ChevronDown, AlertTriangle, CloudSun, Droplets, Wind, MapPin, Star, ExternalLink, Globe } from 'lucide-react';
 import Markdown from 'react-markdown';
 import { cn } from '@/lib/utils';
 import { useChatContext } from '@/hooks/use-chat-context';
-import { DefaultChatTransport } from 'ai';
+import { DefaultChatTransport, type UIMessage, isToolUIPart, getToolName, type ToolUIPart } from 'ai';
+import type { WeatherToolInput, WeatherToolOutput } from '@/lib/tools/weather';
+import type { PlacesToolInput, PlacesToolOutput } from '@/lib/tools/places';
 
 interface Attachment {
   type: 'url' | 'file' | 'text' | 'memory';
@@ -22,6 +24,19 @@ interface Memory {
   summary: string | null;
   containerTags?: string[];
 }
+
+type ChatTools = {
+  weather: {
+    input: WeatherToolInput;
+    output: WeatherToolOutput;
+  };
+  places: {
+    input: PlacesToolInput;
+    output: PlacesToolOutput;
+  };
+};
+
+type ChatMessage = UIMessage<unknown, Record<string, unknown>, ChatTools>;
 
 // Attachment dropdown component for messages
 function AttachmentDropdown({ attachments }: { attachments: Attachment[] }) {
@@ -70,6 +85,197 @@ function AttachmentDropdown({ attachments }: { attachments: Attachment[] }) {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function WeatherToolCard({ part }: { part: ToolUIPart<ChatTools> }) {
+  const input = (part.input ?? undefined) as WeatherToolInput | undefined;
+  const output = (part.output ?? undefined) as WeatherToolOutput | undefined;
+
+  const stateLabel =
+    part.state === "output-available"
+      ? "Updated"
+      : part.state === "output-error"
+        ? "Error"
+        : "Fetching";
+
+  const stateClass = cn(
+    "px-2 py-0.5 rounded-full text-[11px] font-medium capitalize",
+    part.state === "output-error"
+      ? "bg-destructive/10 text-destructive"
+      : part.state === "output-available"
+        ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+        : "bg-foreground/10 text-foreground/70"
+  );
+
+  return (
+    <div className="rounded-xl border border-foreground/10 bg-background/80 p-3 text-xs space-y-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <div className="w-7 h-7 rounded-lg bg-foreground/10 flex items-center justify-center">
+            <CloudSun className="w-4 h-4 text-foreground/70" />
+          </div>
+          <div className="space-y-0.5">
+            <p className="text-sm font-medium leading-tight">
+              {output?.location || input?.city || "Weather"}
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              {part.state === "output-available" ? "Current conditions" : "Waiting for weather"}
+            </p>
+          </div>
+        </div>
+        <span className={stateClass}>{stateLabel}</span>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <div className="rounded-lg bg-foreground/5 px-3 py-2">
+          <p className="text-[11px] text-muted-foreground">Temperature</p>
+          <p className="text-lg font-semibold">
+            {output && !Number.isNaN(output.temperature)
+              ? `${output.temperature.toFixed(0)}°`
+              : "—"}
+          </p>
+          <p className="text-[11px] text-muted-foreground capitalize">
+            {output?.description || "—"}
+          </p>
+        </div>
+        <div className="rounded-lg bg-foreground/5 px-3 py-2">
+          <p className="text-[11px] text-muted-foreground">Feels like</p>
+          <p className="text-lg font-semibold">
+            {output && !Number.isNaN(output.feelsLike)
+              ? `${output.feelsLike.toFixed(0)}°`
+              : "—"}
+          </p>
+          <p className="text-[11px] text-muted-foreground">
+            {output?.units ? output.units : "metric"}
+          </p>
+        </div>
+        <div className="rounded-lg bg-foreground/5 px-3 py-2 flex items-start gap-2">
+          <Droplets className="w-4 h-4 mt-0.5 text-muted-foreground" />
+          <div>
+            <p className="text-[11px] text-muted-foreground">Humidity</p>
+            <p className="text-sm font-semibold">
+              {output && !Number.isNaN(output.humidity) ? `${output.humidity}%` : "—"}
+            </p>
+          </div>
+        </div>
+        <div className="rounded-lg bg-foreground/5 px-3 py-2 flex items-start gap-2">
+          <Wind className="w-4 h-4 mt-0.5 text-muted-foreground" />
+          <div>
+            <p className="text-[11px] text-muted-foreground">Wind</p>
+            <p className="text-sm font-semibold">
+              {output && !Number.isNaN(output.windSpeed)
+                ? `${output.windSpeed.toFixed(1)} ${output.units === "imperial" ? "mph" : "m/s"}`
+                : "—"}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {part.errorText && (
+        <div className="flex items-start gap-2 rounded-lg bg-destructive/10 text-destructive px-2 py-2">
+          <AlertTriangle className="w-3.5 h-3.5 mt-0.5" />
+          <span className="text-[11px] leading-snug">{part.errorText}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PlacesToolCard({ part }: { part: ToolUIPart<ChatTools> }) {
+  const input = (part.input ?? undefined) as PlacesToolInput | undefined;
+  const output = (part.output ?? undefined) as PlacesToolOutput | undefined;
+  const places = output?.places || [];
+  const city = output?.city || input?.city || "";
+  const query = output?.query || input?.query || "";
+  const count = output?.count ?? places.length;
+  const isLoading = part.state === "input-submitted" || part.state === "output-generating";
+  const isError = part.state === "output-error";
+  const showSkeleton = isLoading || (!isError && !places.length && part.state !== "output-available");
+
+  return (
+    <div className="rounded-lg border border-foreground/10 bg-background/80 text-xs p-3 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="space-y-0.5">
+          <p className="text-sm font-semibold flex items-center gap-1.5">
+            <MapPin className="w-4 h-4 text-foreground/70" />
+            {city ? `Places in ${city}` : "Places"}
+          </p>
+          {query && <p className="text-[11px] text-muted-foreground">Query: {query}</p>}
+        </div>
+        <span className="text-[11px] text-muted-foreground">
+          {isLoading
+            ? "Loading…"
+            : isError
+              ? "Error"
+              : `${count} result${count === 1 ? "" : "s"}`}
+        </span>
+      </div>
+      <div className="divide-y divide-foreground/5 rounded-lg border border-foreground/5 overflow-hidden">
+        {showSkeleton &&
+          Array.from({ length: 3 }).map((_, idx) => (
+            <div key={idx} className="px-3 py-3 flex items-start gap-3 animate-pulse">
+              <div className="w-7 h-7 rounded-md bg-foreground/10" />
+              <div className="flex-1 space-y-1">
+                <div className="h-3 w-1/3 rounded bg-foreground/10" />
+                <div className="h-2.5 w-1/2 rounded bg-foreground/10" />
+              </div>
+            </div>
+          ))}
+
+        {!showSkeleton &&
+          places.map((place, idx) => {
+            const rating = typeof place.rating === "number" ? place.rating.toFixed(1) : null;
+            const mapHref = place.google_maps_url || place.website || "#";
+            return (
+              <a
+                key={`${place.name}-${idx}`}
+                href={mapHref}
+                target="_blank"
+                rel="noreferrer"
+                className="block px-3 py-3 hover:bg-foreground/5 transition-colors"
+              >
+                <div className="flex items-start gap-2">
+                  <div className="w-7 h-7 rounded-md bg-foreground/10 flex items-center justify-center">
+                    <MapPin className="w-3.5 h-3.5 text-foreground" />
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-0.5">
+                    <p className="text-sm font-semibold leading-tight truncate">{place.name}</p>
+                    <p className="text-[11px] text-muted-foreground leading-tight truncate">{place.full_address || place.address}</p>
+                    <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+                      {rating && (
+                        <span className="inline-flex items-center gap-1">
+                          <Star className="w-3.5 h-3.5 fill-current text-amber-500" />
+                          {rating}
+                        </span>
+                      )}
+                      {place.website && (
+                        <span className="inline-flex items-center gap-1 truncate">
+                          <Globe className="w-3.5 h-3.5" />
+                          Website
+                        </span>
+                      )}
+                      {place.google_maps_url && (
+                        <span className="inline-flex items-center gap-1 truncate">
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          Maps
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </a>
+            );
+          })}
+
+        {isError && part.errorText && (
+          <div className="px-3 py-2 flex items-start gap-2 bg-destructive/10 text-destructive">
+            <AlertTriangle className="w-3.5 h-3.5 mt-0.5" />
+            <span className="text-[11px] leading-snug">{part.errorText}</span>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -159,7 +365,7 @@ export function Chat() {
     [currentChatId]
   );
 
-  const { messages, sendMessage, status, setMessages } = useChat({
+  const { messages, sendMessage, status, setMessages } = useChat<ChatMessage>({
     id: currentChatId || 'new',
     transport,
   });
@@ -345,7 +551,7 @@ export function Chat() {
         if (dbMessages.length > 0) {
           hasGeneratedTitle.current = true;
           // Convert DB messages to UI format
-          const uiMessages = dbMessages.map((msg) => ({
+          const uiMessages: ChatMessage[] = dbMessages.map((msg) => ({
             id: msg.id,
             role: msg.role as 'user' | 'assistant',
             parts: [{ type: 'text' as const, text: msg.content }],
@@ -461,7 +667,14 @@ export function Chat() {
   };
 
   // Get text from message parts
-  const getMessageText = (message: (typeof messages)[0]) => {
+  const stripContextFromText = (text: string) => {
+    if (text.includes('\n\n---\nContext:')) {
+      return text.split('\n\n---\nContext:')[0] ?? '';
+    }
+    return text;
+  };
+
+  const getMessageText = (message: ChatMessage) => {
     return (
       message.parts
         ?.filter((part): part is { type: 'text'; text: string } => part.type === 'text')
@@ -642,11 +855,9 @@ export function Chat() {
         ) : (
           messages.map(message => {
             const msgAttachments = messageAttachments[message.id] || [];
-            // For user messages, strip the context part we added
-            let displayText = getMessageText(message);
-            if (message.role === 'user' && displayText.includes('\n\n---\nContext:')) {
-              displayText = displayText.split('\n\n---\nContext:')[0] ?? '';
-            }
+            const partsToRender = message.parts && message.parts.length > 0
+              ? message.parts
+              : [{ type: 'text' as const, text: getMessageText(message) }];
             
             return (
               <div
@@ -668,10 +879,50 @@ export function Chat() {
                       : 'bg-foreground/5 rounded-tl-sm'
                   )}
                 >
-                  <div className="prose prose-sm dark:prose-invert max-w-none leading-relaxed [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_pre]:bg-foreground/10 [&_pre]:p-2 [&_pre]:rounded [&_code]:bg-foreground/10 [&_code]:px-1 [&_code]:py-0.5 [&_code]:rounded [&_pre_code]:bg-transparent [&_pre_code]:p-0">
-                    <Markdown>
-                      {displayText}
-                    </Markdown>
+                  <div className="space-y-2">
+                    {partsToRender.map((part, idx) => {
+                      if (part.type === 'text') {
+                        const text = message.role === 'user'
+                          ? stripContextFromText(part.text)
+                          : part.text;
+
+                        if (!text.trim()) return null;
+
+                        return (
+                          <div
+                            key={`${message.id}-text-${idx}`}
+                            className="prose prose-sm dark:prose-invert max-w-none leading-relaxed [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_pre]:bg-foreground/10 [&_pre]:p-2 [&_pre]:rounded [&_code]:bg-foreground/10 [&_code]:px-1 [&_code]:py-0.5 [&_code]:rounded [&_pre_code]:bg-transparent [&_pre_code]:p-0"
+                          >
+                            <Markdown>
+                              {text}
+                            </Markdown>
+                          </div>
+                        );
+                      }
+
+                      if (isToolUIPart(part)) {
+                        const toolName = getToolName(part as ToolUIPart<ChatTools>);
+                        if (toolName === 'weather') {
+                          return (
+                            <WeatherToolCard
+                              key={`${message.id}-tool-${idx}`}
+                              part={part as ToolUIPart<ChatTools>}
+                            />
+                          );
+                        }
+                        if (toolName === 'places') {
+                          return (
+                            <PlacesToolCard
+                              key={`${message.id}-tool-${idx}`}
+                              part={part as ToolUIPart<ChatTools>}
+                            />
+                          );
+                        }
+                        return null;
+                      }
+
+                      return null;
+                    })}
                   </div>
                 </div>
               </div>

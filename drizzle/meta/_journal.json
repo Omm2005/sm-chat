@@ -8,6 +8,13 @@
       "when": 1766387760172,
       "tag": "0000_low_patch",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1766473924096,
+      "tag": "0001_marvelous_landau",
+      "breakpoints": true
     }
   ]
 }

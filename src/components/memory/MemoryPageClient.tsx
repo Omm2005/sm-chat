@@ -18,9 +18,9 @@ import {
   X,
   Trash2,
 } from 'lucide-react';
+import { OrbitingCircles } from '@/components/ui/orbiting-circles';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { AddMemoryDialog } from '@/components/AddMemoryDialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { Memory, Pagination } from '@/types/memory';
 import { fetchMemories as fetchMemoriesQuery } from '@/lib/queries/memories';
@@ -124,39 +124,115 @@ const formatTag = (tag: string) => {
   return { label: tag, className: 'bg-foreground/5 text-muted-foreground' };
 };
 
+const inferMemoryType = (memory?: Memory) => {
+  if (memory?.type) return memory.type;
+  const metadata = memory?.metadata;
+
+  if (metadata && typeof metadata === 'object') {
+    if ('sourceUrl' in metadata) return 'url';
+    if ('fileType' in metadata) return 'file';
+  }
+
+  return 'text';
+};
+
+const normalizeQueuedMemory = (memory?: Memory): Memory => {
+  const now = new Date().toISOString();
+  const metadata = memory?.metadata;
+  const containerTags = (memory?.containerTags || []).filter((tag) => tag !== 'default');
+  const fallbackId =
+    memory?.id ||
+    (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `pending-${Date.now()}`);
+
+  return {
+    id: fallbackId,
+    title:
+      memory?.title ??
+      (metadata &&
+        typeof metadata === 'object' &&
+        'title' in metadata &&
+        typeof (metadata as Record<string, unknown>).title === 'string'
+        ? (metadata as { title: string }).title
+        : null),
+    summary: memory?.summary ?? null,
+    status: memory?.status ?? 'queued',
+    type: inferMemoryType(memory),
+    createdAt: memory?.createdAt ?? now,
+    updatedAt: memory?.updatedAt ?? now,
+    metadata,
+    containerTags,
+  };
+};
+
 export default function MemoryPageClient({
   initialMemories,
   initialPagination,
 }: MemoryPageClientProps) {
   const [memories, setMemories] = useState<Memory[]>(initialMemories);
   const [pagination, setPagination] = useState<Pagination | null>(initialPagination);
+  const [pendingMemories, setPendingMemories] = useState<Memory[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(initialPagination?.currentPage ?? 1);
+  const [hasMore, setHasMore] = useState(() =>
+    initialPagination ? initialPagination.currentPage < initialPagination.totalPages : false
+  );
   const [selectedMemory, setSelectedMemory] = useState<Memory | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const hasHydrated = useRef(false);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
-  const fetchMemories = useCallback(async (page: number = 1, options?: { silent?: boolean }) => {
-    if (!options?.silent) {
-      setIsLoading(true);
-    }
-    try {
-      const result = await fetchMemoriesQuery({ page, limit: 12 });
-      setMemories(result.memories || []);
-      setPagination(result.pagination ?? null);
-      if (result.error) {
-        console.error('Failed to fetch memories:', result.error);
+  const fetchMemories = useCallback(
+    async (page: number = 1, options?: { silent?: boolean; append?: boolean }) => {
+      const append = options?.append ?? false;
+      if (!options?.silent && !append) {
+        setIsLoading(true);
       }
-    } catch (error) {
-      console.error('Failed to fetch memories:', error);
-    } finally {
-      if (!options?.silent) {
-        setIsLoading(false);
+      if (append) {
+        setIsLoadingMore(true);
       }
-    }
-  }, []);
+      try {
+        const result = await fetchMemoriesQuery({ page, limit: 12 });
+        setPagination(result.pagination ?? null);
+        setCurrentPage(result.pagination?.currentPage ?? page);
+        setHasMore(
+          result.pagination ? result.pagination.currentPage < result.pagination.totalPages : false
+        );
+        setMemories((prev) => {
+          if (append) {
+            const existing = new Set(prev.map((m) => m.id));
+            const next = (result.memories || []).filter((m) => !existing.has(m.id));
+            return [...prev, ...next];
+          }
+          return result.memories || [];
+        });
+        if (result.error) {
+          console.error('Failed to fetch memories:', result.error);
+        }
+      } catch (error) {
+        console.error('Failed to fetch memories:', error);
+      } finally {
+        if (!options?.silent && !append) {
+          setIsLoading(false);
+        }
+        if (append) {
+          setIsLoadingMore(false);
+        }
+      }
+    },
+    []
+  );
+
+  // Drop optimistic items once they show up in the real list
+  useEffect(() => {
+    setPendingMemories((prev) => {
+      const next = prev.filter((pending) => !memories.some((memory) => memory.id === pending.id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [memories]);
 
   // Client refresh if server failed to return pagination
   useEffect(() => {
@@ -165,24 +241,34 @@ export default function MemoryPageClient({
     }
   }, [pagination, fetchMemories]);
 
+  // load next page on sentinel intersection
   useEffect(() => {
-    if (!hasHydrated.current) {
-      hasHydrated.current = true;
-      return;
-    }
-    fetchMemories(currentPage);
-  }, [currentPage, fetchMemories]);
+    if (!loadMoreRef.current) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting && hasMore && !isLoadingMore) {
+            fetchMemories((currentPage || 1) + 1, { append: true });
+          }
+        });
+      },
+      { root: null, rootMargin: '200px' }
+    );
+    observer.observe(loadMoreRef.current);
+    return () => observer.disconnect();
+  }, [fetchMemories, hasMore, isLoadingMore, currentPage]);
 
   // Auto-refresh when there are processing memories
   useEffect(() => {
-    const hasProcessing = memories.some(m => m.status !== 'done');
+    const allMemories = [...pendingMemories, ...memories];
+    const hasProcessing = allMemories.some(m => m.status !== 'done');
     if (hasProcessing) {
       const interval = setInterval(() => {
-        fetchMemories(currentPage, { silent: true });
+        fetchMemories(1, { silent: true });
       }, 3000);
       return () => clearInterval(interval);
     }
-  }, [memories, currentPage, fetchMemories]);
+  }, [memories, pendingMemories, fetchMemories]);
 
   const handleDelete = async (memoryId: string) => {
     setIsDeleting(true);
@@ -193,6 +279,7 @@ export default function MemoryPageClient({
       
       if (res.ok) {
         setMemories(prev => prev.filter(m => m.id !== memoryId));
+        setPendingMemories(prev => prev.filter(m => m.id !== memoryId));
         setSelectedMemory(null);
         setShowDeleteConfirm(false);
         if (pagination) {
@@ -206,7 +293,37 @@ export default function MemoryPageClient({
     }
   };
 
-  const filteredMemories = memories.filter(memory => {
+  const handleMemoryAdded = useCallback(
+    (memory?: Memory) => {
+      if (memory) {
+        const normalized = normalizeQueuedMemory(memory);
+        let added = false;
+        setPendingMemories((prev) => {
+          if (prev.some((m) => m.id === normalized.id)) {
+            return prev;
+          }
+          added = true;
+          return [normalized, ...prev];
+        });
+        if (added) {
+          setPagination((prev) =>
+            prev ? { ...prev, totalItems: (prev.totalItems ?? 0) + 1 } : prev
+          );
+        }
+      }
+      fetchMemories(1, { silent: true });
+    },
+    [fetchMemories]
+  );
+
+  const combinedMemories = [
+    ...pendingMemories,
+    ...memories.filter(
+      (memory) => !pendingMemories.some((pending) => pending.id === memory.id)
+    ),
+  ];
+
+  const filteredMemories = combinedMemories.filter(memory => {
     if (!searchQuery) return true;
     const query = searchQuery.toLowerCase();
     return (
@@ -221,7 +338,7 @@ export default function MemoryPageClient({
       <div className="px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-4">
           <span className="text-sm text-muted-foreground">
-            {pagination?.totalItems || 0} memories
+            {(pagination?.totalItems ?? memories.length) + pendingMemories.length} memories
           </span>
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
@@ -247,14 +364,34 @@ export default function MemoryPageClient({
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto p-4 relative">
-        {isLoading && memories.length === 0 ? (
+        {isLoading && combinedMemories.length === 0 ? (
           <MemorySkeletonGrid />
         ) : filteredMemories.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-48 text-center">
-            <div className="w-16 h-16 rounded-3xl bg-foreground/5 flex items-center justify-center mb-4">
-              <Brain className="w-8 h-8 text-muted-foreground/30" />
+          <div className="flex flex-col items-center justify-center h-full text-center rounded-2xl border border-dashed border-foreground/10 bg-linear-to-b from-[#277DF1]/10 to-transparent p-6">
+            <div className="relative">
+              <div className="absolute inset-0 blur-3xl bg-primary/10" aria-hidden />
+              <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center mb-4 relative">
+                <Brain className="w-8 h-8 text-primary" />
+              </div>
             </div>
-            <p className="text-sm text-muted-foreground mb-4">No memories yet</p>
+            <p className="text-base font-medium text-foreground mb-2">Your super memory is empty</p>
+            <p className="text-sm text-muted-foreground max-w-md">
+              Drop in a note, link, or file and we’ll keep it remembered for you.
+            </p>
+            <div className="mt-4 flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  // trigger the floating add button
+                  const event = new Event('open-add-memory');
+                  window.dispatchEvent(event);
+                }}
+                className="rounded-xl"
+              >
+                Add a memory
+              </Button>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,260px))] auto-rows-fr gap-3">
@@ -346,25 +483,11 @@ export default function MemoryPageClient({
       </div>
 
       {/* Pagination */}
-      {pagination && pagination.totalPages > 1 && (
-        <div className="px-8 py-4 border-t border-foreground/5 flex items-center justify-center gap-4">
-          <button
-            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-            disabled={currentPage === 1}
-            className="p-2 text-muted-foreground hover:text-foreground hover:bg-foreground/5 rounded-xl disabled:opacity-30 transition-all"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <span className="text-sm text-muted-foreground">
-            Page {pagination.currentPage} of {pagination.totalPages}
-          </span>
-          <button
-            onClick={() => setCurrentPage(p => Math.min(pagination.totalPages, p + 1))}
-            disabled={currentPage === pagination.totalPages}
-            className="p-2 text-muted-foreground hover:text-foreground hover:bg-foreground/5 rounded-xl disabled:opacity-30 transition-all"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
+      <div ref={loadMoreRef} className="h-12" />
+      {isLoadingMore && (
+        <div className="px-8 py-4 flex items-center justify-center gap-2 text-muted-foreground">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          <span className="text-xs">Loading more</span>
         </div>
       )}
 
@@ -552,7 +675,7 @@ export default function MemoryPageClient({
           </div>
         )}
       </AnimatePresence>
-      <AddMemoryButton onAdded={() => {}} />
+      <AddMemoryButton onAdded={handleMemoryAdded} />
     </div>
   );
 }

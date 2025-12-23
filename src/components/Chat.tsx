@@ -190,13 +190,15 @@ function PlacesToolCard({ part }: { part: ToolUIPart<ChatTools> }) {
   const city = output?.city || input?.city || "";
   const query = output?.query || "";
   const count = output?.count ?? places.length;
-  const isLoading = part.state === "input-available";
+  const isLoading =
+    part.state === "input-available" ||
+    part.state === "input-streaming";
   const isError = part.state === "output-error";
   const showSkeleton = isLoading || (!isError && !places.length && part.state !== "output-available");
 
   return (
-    <div className="rounded-lg border border-foreground/10 bg-background/80 text-xs p-3 space-y-2">
-      <div className="flex items-center justify-between gap-2">
+    <div className="rounded-xl text-xs p-3 space-y-3">
+      <div className="flex items-start justify-between gap-3">
         <div className="space-y-0.5">
           <p className="text-sm font-semibold flex items-center gap-1.5">
             <MapPin className="w-4 h-4 text-foreground/70" />
@@ -204,7 +206,7 @@ function PlacesToolCard({ part }: { part: ToolUIPart<ChatTools> }) {
           </p>
           {query && <p className="text-[11px] text-muted-foreground">Query: {query}</p>}
         </div>
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-[11px] px-2 py-1 rounded-full bg-foreground/5 text-muted-foreground">
           {isLoading
             ? "Loading…"
             : isError
@@ -212,12 +214,16 @@ function PlacesToolCard({ part }: { part: ToolUIPart<ChatTools> }) {
               : `${count} result${count === 1 ? "" : "s"}`}
         </span>
       </div>
-      <div className="divide-y divide-foreground/5 rounded-lg border border-foreground/5 overflow-hidden">
+
+      <div className="space-y-2">
         {showSkeleton &&
           Array.from({ length: 3 }).map((_, idx) => (
-            <div key={idx} className="px-3 py-3 flex items-start gap-3 animate-pulse">
-              <div className="w-7 h-7 rounded-md bg-foreground/10" />
-              <div className="flex-1 space-y-1">
+            <div
+              key={idx}
+              className="rounded-lg border border-foreground/5 bg-foreground/5/40 px-3 py-3 flex items-start gap-3 animate-pulse"
+            >
+              <div className="w-8 h-8 rounded-md bg-foreground/10" />
+              <div className="flex-1 space-y-2">
                 <div className="h-3 w-1/3 rounded bg-foreground/10" />
                 <div className="h-2.5 w-1/2 rounded bg-foreground/10" />
               </div>
@@ -234,16 +240,18 @@ function PlacesToolCard({ part }: { part: ToolUIPart<ChatTools> }) {
                 href={mapHref}
                 target="_blank"
                 rel="noreferrer"
-                className="block px-3 py-3 hover:bg-foreground/5 transition-colors"
+                className="block rounded-lg border border-foreground/5 px-3 py-3 hover:bg-foreground/5 transition-colors"
               >
-                <div className="flex items-start gap-2">
-                  <div className="w-7 h-7 rounded-md bg-foreground/10 flex items-center justify-center">
+                <div className="flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-md bg-foreground/10 flex items-center justify-center">
                     <MapPin className="w-3.5 h-3.5 text-foreground" />
                   </div>
-                  <div className="flex-1 min-w-0 space-y-0.5">
+                  <div className="flex-1 min-w-0 space-y-1">
                     <p className="text-sm font-semibold leading-tight truncate">{place.name}</p>
-                    <p className="text-[11px] text-muted-foreground leading-tight truncate">{place.full_address || place.address}</p>
-                    <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+                    <p className="text-[11px] text-muted-foreground leading-tight truncate">
+                      {place.full_address || place.address}
+                    </p>
+                    <div className="flex items-center gap-3 text-[11px] text-muted-foreground flex-wrap">
                       {rating && (
                         <span className="inline-flex items-center gap-1">
                           <Star className="w-3.5 h-3.5 fill-current text-amber-500" />
@@ -270,7 +278,7 @@ function PlacesToolCard({ part }: { part: ToolUIPart<ChatTools> }) {
           })}
 
         {isError && part.errorText && (
-          <div className="px-3 py-2 flex items-start gap-2 bg-destructive/10 text-destructive">
+          <div className="px-3 py-2 flex items-start gap-2 rounded-lg border border-destructive/20 bg-destructive/10 text-destructive">
             <AlertTriangle className="w-3.5 h-3.5 mt-0.5" />
             <span className="text-[11px] leading-snug">{part.errorText}</span>
           </div>

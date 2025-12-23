@@ -29,12 +29,16 @@ export async function POST(req: Request) {
     const sanitizeTagValue = (value: string) =>
       value.trim().replace(/[^a-zA-Z0-9_-]/g, "_");
 
-    const buildSpaceTag = (id?: string) => {
-      if (!id || typeof id !== "string" || !id.trim()) return undefined;
-      return `space_${sanitizeTagValue(id)}`;
+    const rawSpace =
+      typeof spaceId === "string" && spaceId.trim() ? spaceId.trim() : undefined;
+    const spaceSlug = rawSpace ? sanitizeTagValue(rawSpace) : undefined;
+
+    const buildSpaceTag = (slug?: string) => {
+      if (!slug) return undefined;
+      return `space_${slug}`;
     };
 
-    const spaceTag = buildSpaceTag(spaceId);
+    const spaceTag = buildSpaceTag(spaceSlug);
 
     const listRequests: (string | undefined)[] = spaceTag
       ? [spaceTag, spaceSlug ? `space:${spaceSlug}` : undefined, undefined]
@@ -142,10 +146,21 @@ export async function POST(req: Request) {
       .from(spaces)
       .where(eq(spaces.userId, session.user.id));
 
-    const mergedSpaces = [
-      ...availableSpaces,
-      ...dbSpaces.map((s) => ({ id: s.id, color: s.color || undefined, name: s.name })),
-    ];
+    const spaceMapMerged = new Map<string, { id: string; color?: string; name?: string }>();
+    availableSpaces.forEach((s) => {
+      if (!s.id) return;
+      spaceMapMerged.set(s.id, { id: s.id, color: s.color });
+    });
+    dbSpaces.forEach((s) => {
+      if (!s.id) return;
+      spaceMapMerged.set(s.id, {
+        id: s.id,
+        color: s.color || spaceMapMerged.get(s.id)?.color,
+        name: s.name || spaceMapMerged.get(s.id)?.name,
+      });
+    });
+
+    const mergedSpaces = Array.from(spaceMapMerged.values());
 
     console.log("Memories listed:", memories.length);
     return NextResponse.json({

@@ -1,6 +1,8 @@
 import { auth } from "@/server/auth";
 import { NextResponse } from "next/server";
 import { Supermemory } from "supermemory";
+import { db } from "@/server/db";
+import { spaces } from "@/server/db/schema";
 
 export async function POST(req: Request) {
   const session = await auth();
@@ -11,6 +13,52 @@ export async function POST(req: Request) {
   try {
     const formData = await req.formData();
     const file = formData.get("file") as File;
+    const spaceId = formData.get("spaceId");
+    const spaceColor = formData.get("spaceColor");
+
+    const sanitizeTagValue = (value: string) =>
+      value.trim().replace(/[^a-zA-Z0-9_-]/g, "_");
+
+    const buildSpaceTag = (slug?: string) => {
+      if (!slug) return undefined;
+      return `space_${slug}`;
+    };
+
+    const buildColorTag = (slug?: string, color?: string) => {
+      if (!slug) return undefined;
+      if (!color || typeof color !== "string" || !color.trim()) return undefined;
+      const normalizedColor = sanitizeTagValue(color.trim().replace(/^#/, ""));
+      return `spacecolor_${slug}_${normalizedColor}`;
+    };
+
+    const rawSpace = typeof spaceId === "string" && (spaceId as string).trim() ? (spaceId as string).trim() : undefined;
+    const spaceSlug = rawSpace ? sanitizeTagValue(rawSpace) : undefined;
+    const spaceTag = buildSpaceTag(spaceSlug);
+    const colorTag = buildColorTag(spaceSlug, spaceColor as string | undefined);
+    const storedSpaceColor =
+      typeof spaceColor === "string" && (spaceColor as string).trim()
+        ? (spaceColor as string).trim()
+        : undefined;
+    if (spaceTag) {
+      await db
+        .insert(spaces)
+        .values({
+          id: spaceSlug!,
+          userId: session.user.id,
+          name: (rawSpace as string) || spaceSlug!,
+          color: storedSpaceColor || null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: spaces.id,
+          set: {
+            name: (rawSpace as string) || spaceSlug!,
+            color: storedSpaceColor || null,
+            updatedAt: new Date(),
+          },
+        });
+    }
 
     if (!file) {
       return NextResponse.json({ error: "File is required" }, { status: 400 });
@@ -31,8 +79,14 @@ export async function POST(req: Request) {
     // Use memories.add with the file content as a data URL
     const result = await client.memories.add({
       content: dataUrl,
-      containerTags: [session.user.id],
+      containerTags: [
+        session.user.id,
+        ...(spaceTag ? [spaceTag] : []),
+        ...(colorTag ? [colorTag] : []),
+      ],
       metadata: {
+        ...(spaceSlug ? { spaceId: spaceSlug } : {}),
+        ...(storedSpaceColor ? { spaceColor: storedSpaceColor } : {}),
         filename: file.name,
         fileType: contentType,
         fileSize: file.size,

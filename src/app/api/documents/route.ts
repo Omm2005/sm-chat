@@ -2,6 +2,8 @@ import { auth } from "@/server/auth";
 import { NextResponse } from "next/server";
 import Supermemory from "supermemory";
 import FirecrawlApp from "@mendable/firecrawl-js";
+import { db } from "@/server/db";
+import { spaces } from "@/server/db/schema";
 
 const client = new Supermemory({
   apiKey: process.env.SUPERMEMORY_API_KEY!,
@@ -17,7 +19,48 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { url, content, title, description } = await req.json();
+  const { url, content, title, description, spaceId, spaceColor } = await req.json();
+
+  const sanitizeTagValue = (value: string) =>
+    value.trim().replace(/[^a-zA-Z0-9_-]/g, "_");
+
+  const buildSpaceTag = (slug?: string) => {
+    if (!slug) return undefined;
+    return `space_${slug}`;
+  };
+
+  const buildColorTag = (slug?: string, color?: string) => {
+    if (!slug) return undefined;
+    if (!color || typeof color !== "string" || !color.trim()) return undefined;
+    const normalizedColor = sanitizeTagValue(color.trim().replace(/^#/, ""));
+    return `spacecolor_${slug}_${normalizedColor}`;
+  };
+
+  const rawSpace = typeof spaceId === "string" && spaceId.trim() ? spaceId.trim() : undefined;
+  const spaceSlug = rawSpace ? sanitizeTagValue(rawSpace) : undefined;
+  const spaceTag = buildSpaceTag(spaceSlug);
+  const colorTag = buildColorTag(spaceSlug, spaceColor);
+  const storedSpaceColor = typeof spaceColor === "string" && spaceColor.trim() ? spaceColor.trim() : undefined;
+  if (spaceTag) {
+    await db
+      .insert(spaces)
+      .values({
+        id: spaceSlug!,
+        userId: session.user.id,
+        name: (rawSpace || spaceSlug) as string,
+        color: storedSpaceColor || null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: spaces.id,
+        set: {
+          name: (rawSpace || spaceSlug) as string,
+          color: storedSpaceColor || null,
+          updatedAt: new Date(),
+        },
+      });
+  }
 
   if (!url && !content) {
     return NextResponse.json({ error: "URL or content is required" }, { status: 400 });
@@ -56,8 +99,14 @@ export async function POST(req: Request) {
     // Add scraped content to Supermemory
     const response = await client.memories.add({
       content: memoryContent,
-      containerTags: [session.user.id],
+      containerTags: [
+        session.user.id,
+        ...(spaceTag ? [spaceTag] : []),
+        ...(colorTag ? [colorTag] : []),
+      ],
       metadata: {
+        ...(spaceSlug ? { spaceId: spaceSlug } : {}),
+        ...(storedSpaceColor ? { spaceColor: storedSpaceColor } : {}),
         ...(memoryTitle && { title: memoryTitle }),
         ...(description && { description }),
         ...(url && { sourceUrl: url }),

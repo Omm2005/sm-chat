@@ -1,4 +1,5 @@
 import type { Memory, Pagination } from "@/types/memory";
+import type { Space } from "@/types/space";
 
 type FetchMemoriesParams = {
   page?: number;
@@ -6,11 +7,13 @@ type FetchMemoriesParams = {
   sort?: string;
   order?: "asc" | "desc";
   signal?: AbortSignal;
+  spaceId?: string;
 };
 
 type FetchMemoriesResult = {
   memories: Memory[];
   pagination: Pagination | null;
+  spaces?: Space[];
   error?: string;
 };
 
@@ -22,12 +25,19 @@ export async function fetchMemories({
   sort = "createdAt",
   order = "desc",
   signal,
+  spaceId,
 }: FetchMemoriesParams = {}): Promise<FetchMemoriesResult> {
   try {
     const res = await fetch("/api/memories/list", {
       method: "POST",
       headers: jsonHeaders,
-      body: JSON.stringify({ page, limit, sort, order }),
+      body: JSON.stringify({
+        page,
+        limit,
+        sort,
+        order,
+        ...(spaceId ? { spaceId } : {}),
+      }),
       signal,
     });
 
@@ -39,6 +49,7 @@ export async function fetchMemories({
     return {
       memories: data.memories || [],
       pagination: data.pagination ?? null,
+      spaces: data.spaces || [],
     };
   } catch (error) {
     return { memories: [], pagination: null, error: error instanceof Error ? error.message : "Unknown error" };

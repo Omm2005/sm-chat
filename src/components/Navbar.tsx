@@ -2,8 +2,6 @@ import React from 'react'
 import Image from 'next/image'
 import logo from "@/../public/sm.png"
 import { NavUser } from './nav-user'
-import { SidebarToggle } from './SidebarToggle'
-import { AddMemoryButton } from './AddMemoryButton'
 import small_logo from "@/../public/sm-small-logo.svg"
 import Menu from './Menu'
 

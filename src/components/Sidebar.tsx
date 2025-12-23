@@ -8,7 +8,7 @@ import { useSidebar } from '@/hooks/use-sidebar'
 import Chat from './Chat'
 
 const MIN_WIDTH = 350
-const MAX_WIDTH = 800
+const MAX_WIDTH = 700
 const DEFAULT_WIDTH = 400
 
 const Sidebar = () => {
@@ -93,11 +93,13 @@ const Sidebar = () => {
 
     // Cleanup event listeners on unmount
     useEffect(() => {
-        return () => {
-            document.removeEventListener('mousemove', handleMouseMove);
-            document.removeEventListener('mouseup', handleMouseUp);
-        };
-    }, [handleMouseMove, handleMouseUp]);
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [handleMouseMove, handleMouseUp]);
+
+    const mobileOpen = isMobile && !isCollapsed;
 
     return (
         <aside 
@@ -105,16 +107,15 @@ const Sidebar = () => {
             className={cn(
                 'group/sidebar h-full bg-background border-l border-foreground/5 overflow-hidden relative flex flex-col z-40',
                 !isDragging && 'transition-[width,margin-right,opacity] duration-300 ease-[cubic-bezier(0.33,1,0.68,1)]',
-                isCollapsed && 'opacity-0 pointer-events-none',
-                isMobile && 'w-screen',
+                !isMobile && isCollapsed && 'opacity-0 pointer-events-none',
+                isMobile && 'absolute inset-y-0 right-0 w-full max-w-full border-l-0 shadow-2xl transform transition-transform duration-300 ease-out bg-background',
+                mobileOpen ? 'translate-x-0 pointer-events-auto' : isMobile ? 'translate-x-full pointer-events-none' : '',
             )}
             ref={sidebarRef}
-            style={isMobile ? {
-                marginRight: isCollapsed ? '-100vw' : 0,
-            } : { 
+            style={!isMobile ? { 
                 width: sidebarWidth,
                 marginRight: isCollapsed ? -sidebarWidth : 0,
-            }}
+            } : undefined}
         >
 
             {/* Chat component */}

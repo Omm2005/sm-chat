@@ -1,16 +1,23 @@
 'use client';
 
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { X, Loader2, Link, FileUp, FileText, Check, Eye, Pencil, Image as ImageIcon, Video } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from './ui/button';
 import Markdown from 'react-markdown';
 import { motion, AnimatePresence } from 'framer-motion';
+import { SpaceSelector } from './space/SpaceSelector';
+import { AddSpaceDialog } from './space/AddSpaceDialog';
+import type { Space } from '@/types/space';
 
 interface AddMemoryDialogProps {
   isOpen: boolean;
   onClose: () => void;
   onAdded?: () => void;
+  spaceId?: string;
+  spaces?: Space[];
+  onSpaceCreated?: (space: Space) => void;
+   onQueueEvent?: (event: { id: string; type: 'start' | 'success' | 'error'; title?: string; message?: string }) => void;
 }
 
 type Tab = 'note' | 'url' | 'file';
@@ -35,12 +42,13 @@ const getFileIcon = (file: File) => {
   return <FileText className="w-6 h-6" />;
 };
 
-export function AddMemoryDialog({ isOpen, onClose, onAdded }: AddMemoryDialogProps) {
+export function AddMemoryDialog({ isOpen, onClose, onAdded, spaceId, spaces = [], onSpaceCreated, onQueueEvent }: AddMemoryDialogProps) {
   const [activeTab, setActiveTab] = useState<Tab>('note');
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const queueIdRef = useRef<string | null>(null);
   
   // Note state
   const [noteContent, setNoteContent] = useState('');
@@ -52,6 +60,18 @@ export function AddMemoryDialog({ isOpen, onClose, onAdded }: AddMemoryDialogPro
   // File state
   const [file, setFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const sanitizeSpaceId = useCallback(
+    (id: string) => id.trim().replace(/[^a-zA-Z0-9_-]/g, '_'),
+    []
+  );
+  const [spaceInput, setSpaceInput] = useState(spaceId ? sanitizeSpaceId(spaceId) : '');
+  const [isSpaceDialogOpen, setIsSpaceDialogOpen] = useState(false);
+
+  useEffect(() => {
+    if (spaceId) {
+      setSpaceInput(sanitizeSpaceId(spaceId));
+    }
+  }, [spaceId, sanitizeSpaceId]);
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -79,12 +99,36 @@ export function AddMemoryDialog({ isOpen, onClose, onAdded }: AddMemoryDialogPro
     
     try {
       let response;
+      const spaceTag = sanitizeSpaceId(spaceInput);
+      const spaceColor = spaceTag ? spaces.find((s) => s.id === spaceTag)?.color : undefined;
+      const queueId = queueIdRef.current || `mem-${Date.now()}`;
+      queueIdRef.current = queueId;
+      onQueueEvent?.({
+        id: queueId,
+        type: 'start',
+        title: spaceTag ? `Saving to ${spaceTag}` : 'Saving memory',
+        message: activeTab === 'file' ? 'Uploading file…' : 'Saving…',
+      });
+
+      if (spaceTag) {
+        // Persist space before adding memory so it is stored server-side
+        await fetch('/api/spaces', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: spaceTag, name: spaceInput, color: spaceColor }),
+        }).catch(() => {});
+      }
 
       if (activeTab === 'note') {
+        const payload: Record<string, unknown> = { content: noteContent };
+        if (spaceTag) {
+          payload.spaceId = spaceTag;
+          if (spaceColor) payload.spaceColor = spaceColor;
+        }
         response = await fetch('/api/memories', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content: noteContent }),
+          body: JSON.stringify(payload),
         });
       } else if (activeTab === 'url') {
         // Normalize URL - add https:// if missing
@@ -93,14 +137,25 @@ export function AddMemoryDialog({ isOpen, onClose, onAdded }: AddMemoryDialogPro
           normalizedUrl = 'https://' + normalizedUrl;
         }
         
+        const payload: Record<string, unknown> = { url: normalizedUrl };
+        if (spaceTag) {
+          payload.spaceId = spaceTag;
+          if (spaceColor) payload.spaceColor = spaceColor;
+        }
         response = await fetch('/api/documents', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: normalizedUrl }),
+          body: JSON.stringify(payload),
         });
       } else if (activeTab === 'file' && file) {
         const formData = new FormData();
         formData.append('file', file);
+        if (spaceTag) {
+          formData.append('spaceId', spaceTag);
+        }
+        if (spaceColor) {
+          formData.append('spaceColor', spaceColor);
+        }
         
         response = await fetch('/api/documents/upload', {
           method: 'POST',
@@ -110,8 +165,16 @@ export function AddMemoryDialog({ isOpen, onClose, onAdded }: AddMemoryDialogPro
 
       if (response?.ok) {
         setIsSuccess(true);
+        if (spaceTag && !spaces.some((s) => s.id === spaceTag)) {
+          onSpaceCreated?.({ id: spaceTag, color: spaceColor });
+        }
         // Trigger refresh immediately so the new (queued) memory appears
         onAdded?.();
+        onQueueEvent?.({
+          id: queueId,
+          type: 'success',
+          title: spaceTag ? `Saved to ${spaceTag}` : 'Memory saved',
+        });
         setTimeout(() => {
           setIsSuccess(false);
           onClose();
@@ -120,14 +183,29 @@ export function AddMemoryDialog({ isOpen, onClose, onAdded }: AddMemoryDialogPro
           setUrl('');
           setFile(null);
           setError(null);
+          queueIdRef.current = null;
         }, 500);
       } else {
         const data = await response?.json();
         setError(data?.error || 'Failed to save');
+        onQueueEvent?.({
+          id: queueId,
+          type: 'error',
+          title: 'Failed to save',
+          message: data?.error || 'Unknown error',
+        });
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to save:', err);
-      setError('Something went wrong');
+      setError(err?.message || 'Something went wrong');
+      const queueId = queueIdRef.current || `mem-${Date.now()}`;
+      queueIdRef.current = queueId;
+      onQueueEvent?.({
+        id: queueId,
+        type: 'error',
+        title: 'Failed to save',
+        message: err?.message || 'Unknown error',
+      });
     } finally {
       setIsLoading(false);
     }
@@ -371,9 +449,13 @@ export function AddMemoryDialog({ isOpen, onClose, onAdded }: AddMemoryDialogPro
 
         {/* Footer */}
         <div className="px-6 py-4 bg-foreground/5 flex items-center justify-between">
-          <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium">
-            {activeTab === 'note' ? 'Markdown supported' : activeTab === 'url' ? 'Auto-indexing' : 'OCR enabled'}
-          </p>
+                <SpaceSelector
+            label="Space"
+            value={spaceInput}
+            onChange={setSpaceInput}
+            spaces={spaces}
+            onAddSpace={() => setIsSpaceDialogOpen(true)}
+          />
           <div className="flex gap-3">
             <Button
               variant="ghost"
@@ -406,6 +488,19 @@ export function AddMemoryDialog({ isOpen, onClose, onAdded }: AddMemoryDialogPro
           </div>
         </div>
       </motion.div>
+      <AddSpaceDialog
+        isOpen={isSpaceDialogOpen}
+        onClose={() => setIsSpaceDialogOpen(false)}
+        onSave={(space) => {
+          const trimmed = space.id.trim();
+          if (!trimmed) return;
+          setSpaceInput(trimmed);
+          if (!spaces.some((s) => s.id === trimmed)) {
+            onSpaceCreated?.(space);
+          }
+          setIsSpaceDialogOpen(false);
+        }}
+      />
     </div>
   );
 }

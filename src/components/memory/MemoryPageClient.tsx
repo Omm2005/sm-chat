@@ -6,29 +6,31 @@ import {
   Brain, 
   Search, 
   Loader2, 
-  FileText, 
-  Link as LinkIcon, 
+  FileText,  
   Image as ImageIcon,
   Video,
   File,
   RefreshCw,
-  ChevronLeft,
-  ChevronRight,
+  Check,
+  AlertTriangle,
   Globe,
   X,
   Trash2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { AddMemoryDialog } from '@/components/AddMemoryDialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { Memory, Pagination } from '@/types/memory';
+import type { Space } from '@/types/space';
 import { fetchMemories as fetchMemoriesQuery } from '@/lib/queries/memories';
 import { AddMemoryButton } from '../AddMemoryButton';
+import { SpaceSelector } from '../space/SpaceSelector';
+import { AddSpaceDialog } from '../space/AddSpaceDialog';
 
 interface MemoryPageClientProps {
   initialMemories: Memory[];
   initialPagination: Pagination | null;
+  initialSpaces?: Space[];
 }
 
 const getTypeIcon = (type: string) => {
@@ -103,7 +105,7 @@ const MemoryCardSkeleton = () => (
 );
 
 const MemorySkeletonGrid = () => (
-  <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,260px))] justify-center auto-rows-fr gap-4">
+  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] justify-start auto-rows-fr gap-4">
     {Array.from({ length: 6 }).map((_, idx) => (
       <MemoryCardSkeleton key={idx} />
     ))}
@@ -127,36 +129,116 @@ const formatTag = (tag: string) => {
 export default function MemoryPageClient({
   initialMemories,
   initialPagination,
+  initialSpaces = [],
 }: MemoryPageClientProps) {
   const [memories, setMemories] = useState<Memory[]>(initialMemories);
   const [pagination, setPagination] = useState<Pagination | null>(initialPagination);
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(initialPagination?.currentPage ?? 1);
+  const [hasMore, setHasMore] = useState(() =>
+    initialPagination ? initialPagination.currentPage < initialPagination.totalPages : false
+  );
+  const [spaces, setSpaces] = useState<Space[]>(initialSpaces);
+  const [activeSpace, setActiveSpace] = useState<string>('all');
+  const [isSpaceDialogOpen, setIsSpaceDialogOpen] = useState(false);
   const [selectedMemory, setSelectedMemory] = useState<Memory | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const hasHydrated = useRef(false);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const [queue, setQueue] = useState<
+    { id: string; title?: string; status: 'pending' | 'success' | 'error'; message?: string }[]
+  >([]);
+  const handleQueueEvent = useCallback(
+    (event: { id: string; type: 'start' | 'success' | 'error'; title?: string; message?: string }) => {
+      setQueue((prev) => {
+        if (event.type === 'start') {
+          const next = prev.filter((item) => item.id !== event.id);
+          next.push({ id: event.id, title: event.title, status: 'pending', message: event.message });
+          return next.slice(-4); // keep recent few
+        }
+        return prev.map((item) =>
+          item.id === event.id
+            ? { ...item, status: event.type === 'success' ? 'success' : 'error', message: event.message, title: event.title || item.title }
+            : item
+        );
+      });
 
-  const fetchMemories = useCallback(async (page: number = 1, options?: { silent?: boolean }) => {
-    if (!options?.silent) {
-      setIsLoading(true);
-    }
-    try {
-      const result = await fetchMemoriesQuery({ page, limit: 12 });
-      setMemories(result.memories || []);
-      setPagination(result.pagination ?? null);
-      if (result.error) {
-        console.error('Failed to fetch memories:', result.error);
+      if (event.type === 'success' || event.type === 'error') {
+        setTimeout(() => {
+          setQueue((prev) => prev.filter((item) => item.id !== event.id));
+        }, 3000);
       }
-    } catch (error) {
-      console.error('Failed to fetch memories:', error);
-    } finally {
-      if (!options?.silent) {
-        setIsLoading(false);
+    },
+    []
+  );
+
+  const fetchMemories = useCallback(
+    async (
+      page: number = 1,
+      options?: { silent?: boolean; space?: string; append?: boolean; merge?: boolean }
+    ) => {
+      const append = options?.append ?? false;
+      const merge = options?.merge ?? false;
+
+      if (!options?.silent && !append) {
+        setIsLoading(true);
       }
-    }
-  }, []);
+      if (append) {
+        setIsLoadingMore(true);
+      }
+      try {
+        const spaceFilter = options?.space ?? activeSpace;
+        const spaceId = spaceFilter === 'all' ? undefined : spaceFilter;
+        const result = await fetchMemoriesQuery({ page, limit: 12, spaceId });
+        setPagination(result.pagination ?? null);
+        setHasMore(
+          result.pagination ? result.pagination.currentPage < result.pagination.totalPages : false
+        );
+        setCurrentPage(result.pagination?.currentPage ?? page);
+        setMemories((prev) => {
+          if (append) {
+            const existingIds = new Set(prev.map((m) => m.id));
+            const newItems = (result.memories || []).filter((m) => !existingIds.has(m.id));
+            return [...prev, ...newItems];
+          }
+
+          if (merge) {
+            const map = new Map(prev.map((m) => [m.id, m]));
+            (result.memories || []).forEach((m) => map.set(m.id, m));
+            return Array.from(map.values());
+          }
+
+          return result.memories || [];
+        });
+        if (result.spaces) {
+          setSpaces((prev) => {
+            const map = new Map<string, Space>();
+            [...prev, ...result.spaces!].forEach((space) => {
+              if (!space.id) return;
+              map.set(space.id, space.color ? space : { id: space.id, color: map.get(space.id)?.color });
+            });
+            return Array.from(map.values());
+          });
+        }
+        if (result.error) {
+          console.error('Failed to fetch memories:', result.error);
+        }
+      } catch (error) {
+        console.error('Failed to fetch memories:', error);
+      } finally {
+        if (!options?.silent && !append) {
+          setIsLoading(false);
+        }
+        if (append) {
+          setIsLoadingMore(false);
+        }
+      }
+    },
+    [activeSpace]
+  );
 
   // Client refresh if server failed to return pagination
   useEffect(() => {
@@ -166,23 +248,47 @@ export default function MemoryPageClient({
   }, [pagination, fetchMemories]);
 
   useEffect(() => {
-    if (!hasHydrated.current) {
-      hasHydrated.current = true;
-      return;
-    }
-    fetchMemories(currentPage);
-  }, [currentPage, fetchMemories]);
+    setMemories([]);
+    setCurrentPage(1);
+    setHasMore(false);
+    fetchMemories(1, { space: activeSpace });
+  }, [activeSpace, fetchMemories]);
 
   // Auto-refresh when there are processing memories
   useEffect(() => {
     const hasProcessing = memories.some(m => m.status !== 'done');
     if (hasProcessing) {
       const interval = setInterval(() => {
-        fetchMemories(currentPage, { silent: true });
+        fetchMemories(1, { silent: true, merge: true });
       }, 3000);
       return () => clearInterval(interval);
     }
-  }, [memories, currentPage, fetchMemories]);
+  }, [memories, fetchMemories]);
+
+  const loadNextPage = useCallback(() => {
+    if (isLoading || isLoadingMore || !hasMore) return;
+    const nextPage = (pagination?.currentPage ?? currentPage ?? 1) + 1;
+    fetchMemories(nextPage, { append: true });
+  }, [currentPage, fetchMemories, hasMore, isLoading, isLoadingMore, pagination]);
+
+  useEffect(() => {
+    if (!loadMoreRef.current) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            loadNextPage();
+          }
+        });
+      },
+      {
+        root: scrollContainerRef.current,
+        rootMargin: '200px',
+      }
+    );
+    observer.observe(loadMoreRef.current);
+    return () => observer.disconnect();
+  }, [loadNextPage]);
 
   const handleDelete = async (memoryId: string) => {
     setIsDeleting(true);
@@ -216,10 +322,10 @@ export default function MemoryPageClient({
   });
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-background relative">
+    <div className="flex-1 flex flex-col h-full bg-background relative items-start">
       {/* Header */}
-      <div className="px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-4">
+      <div className="px-4 sm:px-6 py-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between w-full max-w-full">
+        <div className="flex items-center gap-4 flex-wrap">
           <span className="text-sm text-muted-foreground">
             {pagination?.totalItems || 0} memories
           </span>
@@ -236,7 +342,10 @@ export default function MemoryPageClient({
         </div>
         <div className="flex items-center gap-1">
           <button
-            onClick={() => fetchMemories(currentPage)}
+            onClick={() => {
+              setMemories([]);
+              fetchMemories(1);
+            }}
             disabled={isLoading}
             className="p-2 text-muted-foreground hover:text-foreground hover:bg-foreground/5 rounded-lg transition-colors"
           >
@@ -246,7 +355,10 @@ export default function MemoryPageClient({
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto p-4 relative">
+      <div
+        className="flex-1 overflow-y-auto p-4 sm:p-6 relative w-full max-w-full"
+        ref={scrollContainerRef}
+      >
         {isLoading && memories.length === 0 ? (
           <MemorySkeletonGrid />
         ) : filteredMemories.length === 0 ? (
@@ -257,15 +369,19 @@ export default function MemoryPageClient({
             <p className="text-sm text-muted-foreground mb-4">No memories yet</p>
           </div>
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,260px))] auto-rows-fr gap-3">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] auto-rows-fr gap-3 justify-start">
             <AnimatePresence mode="popLayout">
               {filteredMemories.map((memory, index) => (
                   <motion.button
+                    layout
                     key={memory.id}
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.95 }}
-                    transition={{ delay: index * 0.03 }}
+                    transition={{ 
+                      delay: index * 0.03,
+                      layout: { duration: 0.25, ease: "easeInOut" }
+                    }}
                     onClick={() => setSelectedMemory(memory)}
                     className={cn(
                       "group grid gap-3 text-left p-4 h-full min-h-50 bg-foreground/5 border border-foreground/10 rounded-xl transition-colors shadow-sm",
@@ -305,7 +421,13 @@ export default function MemoryPageClient({
                     const displayTags = (memory.containerTags || [])
                       .filter(tag =>
                         !tag.match(/^[a-z0-9]{20,}$/i) && // Filter out user IDs
-                        tag !== 'default'
+                        tag !== 'default' &&
+                        !tag.startsWith('space:') &&
+                        !tag.startsWith('space-') &&
+                        !tag.startsWith('space_') &&
+                        !tag.startsWith('space-color:') &&
+                        !tag.startsWith('spacecolor-') &&
+                        !tag.startsWith('spacecolor_')
                       )
                       .map(tag => formatTag(tag));
 
@@ -343,30 +465,14 @@ export default function MemoryPageClient({
             </AnimatePresence>
           </div>
         )}
+        <div ref={loadMoreRef} className="h-12" />
+        {isLoadingMore && (
+          <div className="flex items-center justify-center py-4 text-muted-foreground gap-2">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            <span className="text-xs">Loading more...</span>
+          </div>
+        )}
       </div>
-
-      {/* Pagination */}
-      {pagination && pagination.totalPages > 1 && (
-        <div className="px-8 py-4 border-t border-foreground/5 flex items-center justify-center gap-4">
-          <button
-            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-            disabled={currentPage === 1}
-            className="p-2 text-muted-foreground hover:text-foreground hover:bg-foreground/5 rounded-xl disabled:opacity-30 transition-all"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <span className="text-sm text-muted-foreground">
-            Page {pagination.currentPage} of {pagination.totalPages}
-          </span>
-          <button
-            onClick={() => setCurrentPage(p => Math.min(pagination.totalPages, p + 1))}
-            disabled={currentPage === pagination.totalPages}
-            className="p-2 text-muted-foreground hover:text-foreground hover:bg-foreground/5 rounded-xl disabled:opacity-30 transition-all"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-      )}
 
       {/* Detail Modal */}
       <AnimatePresence>
@@ -434,7 +540,13 @@ export default function MemoryPageClient({
                   const displayTags = (selectedMemory.containerTags || [])
                     .filter(tag =>
                       !tag.match(/^[a-z0-9]{20,}$/i) && // Filter out user IDs
-                      tag !== 'default'
+                      tag !== 'default' &&
+                      !tag.startsWith('space:') &&
+                      !tag.startsWith('space-') &&
+                      !tag.startsWith('space_') &&
+                      !tag.startsWith('space-color:') &&
+                      !tag.startsWith('spacecolor-') &&
+                      !tag.startsWith('spacecolor_')
                     )
                     .map(tag => formatTag(tag));
 
@@ -552,7 +664,66 @@ export default function MemoryPageClient({
           </div>
         )}
       </AnimatePresence>
-      <AddMemoryButton onAdded={() => {}} />
+                <SpaceSelector
+            label="Space"
+            value={activeSpace}
+            spaces={[{ id: 'all' }, ...spaces]}
+            onChange={setActiveSpace}
+            onAddSpace={() => setIsSpaceDialogOpen(true)}
+            className='absolute bottom-0 left-0 right-0'
+          />
+      <AddMemoryButton 
+        onAdded={() => {
+          setMemories([]);
+          fetchMemories(1);
+        }} 
+        spaceId={activeSpace === 'all' ? undefined : activeSpace}
+        spaces={spaces}
+        onQueueEvent={handleQueueEvent}
+        onSpaceCreated={(space) => {
+          setSpaces((prev) => {
+            const exists = prev.find((s) => s.id === space.id);
+            if (exists) return prev.map((s) => s.id === space.id ? space : s);
+            return [...prev, space];
+          });
+          setActiveSpace(space.id);
+        }}
+      />
+      <AddSpaceDialog
+        isOpen={isSpaceDialogOpen}
+        onClose={() => setIsSpaceDialogOpen(false)}
+        onSave={(space) => {
+          const trimmed = space.id.trim();
+          if (!trimmed) return;
+          setSpaces((prev) => {
+            const exists = prev.find((s) => s.id === trimmed);
+            if (exists) return prev.map((s) => s.id === trimmed ? space : s);
+            return [...prev, space];
+          });
+          setActiveSpace(trimmed);
+          setIsSpaceDialogOpen(false);
+        }}
+      />
+      {queue.length > 0 && (
+        <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 w-72">
+          {queue.map((item) => (
+            <div
+              key={item.id}
+              className="p-3 rounded-xl border border-foreground/10 bg-background/95 shadow-lg flex items-start gap-3"
+            >
+              <div className="h-8 w-8 rounded-full bg-foreground/5 flex items-center justify-center">
+                {item.status === 'pending' && <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />}
+                {item.status === 'success' && <Check className="w-4 h-4 text-green-500" />}
+                {item.status === 'error' && <AlertTriangle className="w-4 h-4 text-red-500" />}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium truncate">{item.title || 'Saving memory'}</div>
+                {item.message && <div className="text-xs text-muted-foreground truncate">{item.message}</div>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

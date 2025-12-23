@@ -1,12 +1,16 @@
 'use client';
 
 import { useChat } from '@ai-sdk/react';
+import { motion } from 'framer-motion';
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { Send, Loader2, Bot, Plus, Trash2, Pencil, Check, History, Search, Link, FileUp, X, FileText, Brain, Paperclip, ChevronDown } from 'lucide-react';
+import { Send, Loader2, Plus, Trash2, Pencil, Check, History, Search, Link, FileUp, X, Brain, Paperclip, ChevronDown } from 'lucide-react';
 import Markdown from 'react-markdown';
 import { cn } from '@/lib/utils';
 import { useChatContext } from '@/hooks/use-chat-context';
 import { DefaultChatTransport } from 'ai';
+import { SpaceSelector } from './space/SpaceSelector';
+import { AddSpaceDialog } from './space/AddSpaceDialog';
+import type { Space } from '@/types/space';
 
 interface Attachment {
   type: 'url' | 'file' | 'text' | 'memory';
@@ -86,6 +90,9 @@ export function Chat() {
   const [memories, setMemories] = useState<Memory[]>([]);
   const [memorySearch, setMemorySearch] = useState('');
   const [isLoadingMemories, setIsLoadingMemories] = useState(false);
+  const [spaces, setSpaces] = useState<Space[]>([]);
+  const [selectedSpace, setSelectedSpace] = useState<string>('all');
+  const [isSpaceDialogOpen, setIsSpaceDialogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const memoryPickerRef = useRef<HTMLDivElement>(null);
   const {
@@ -235,17 +242,42 @@ export function Chat() {
   };
 
   // Fetch memories for picker
-  const fetchMemories = async (search?: string) => {
+  const fetchMemories = async (search?: string, space?: string) => {
     setIsLoadingMemories(true);
     try {
+      const spaceFilter = space ?? selectedSpace;
+      const spaceId = spaceFilter === 'all' ? undefined : spaceFilter;
       const res = await fetch('/api/memories/list', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ limit: 20 }),
+        body: JSON.stringify({ limit: 20, ...(spaceId ? { spaceId } : {}) }),
       });
       if (res.ok) {
         const data = await res.json();
-        setMemories(data.memories || []);
+        if (data.spaces) {
+          setSpaces((prev: Space[]) => {
+            const map = new Map<string, Space>();
+            [...prev, ...data.spaces].forEach((space: Space) => {
+              if (!space.id) return;
+              map.set(space.id, space.color ? space : { id: space.id, color: map.get(space.id)?.color });
+            });
+            return Array.from(map.values());
+          });
+        }
+
+        const fetchedMemories: Memory[] = data.memories || [];
+        if (search?.trim()) {
+          const query = search.toLowerCase();
+          setMemories(
+            fetchedMemories.filter(
+              (m) =>
+                (m.title || '').toLowerCase().includes(query) ||
+                (m.summary || '').toLowerCase().includes(query)
+            )
+          );
+        } else {
+          setMemories(fetchedMemories);
+        }
       }
     } catch (error) {
       console.error('Failed to fetch memories:', error);
@@ -258,18 +290,17 @@ export function Chat() {
   useEffect(() => {
     if (showMemoryPicker) {
       const timer = setTimeout(() => {
-        fetchMemories(memorySearch);
+        fetchMemories(memorySearch, selectedSpace);
       }, 300);
       return () => clearTimeout(timer);
     }
-  }, [memorySearch, showMemoryPicker]);
-
+  }, [memorySearch, selectedSpace, showMemoryPicker]);
   // Fetch memories when picker opens
   useEffect(() => {
     if (showMemoryPicker) {
-      fetchMemories();
+      fetchMemories(memorySearch, selectedSpace);
     }
-  }, [showMemoryPicker]);
+  }, [showMemoryPicker, memorySearch, selectedSpace]);
 
   // Close memory picker when clicking outside
   useEffect(() => {
@@ -404,10 +435,10 @@ export function Chat() {
   const handleNewChat = async () => {
     isNewChat.current = false;
     pendingMessage.current = null;
-    await createChat();
     setMessages([]);
     hasGeneratedTitle.current = false;
     savedMessageIds.current.clear();
+    selectChat('');
   };
 
   const handleDeleteChat = () => {
@@ -471,13 +502,13 @@ export function Chat() {
   };
 
   return (
-    <div className="flex flex-col h-full w-full">
+    <div className="flex flex-col h-full min-h-0 w-full">
       {/* Header */}
       <div className="flex items-center justify-between px-3 py-2 border-b border-foreground/5">
         {/* Left: New Chat */}
         <button
           onClick={handleNewChat}
-          disabled={!currentChatId && messages.length === 0}
+          disabled={!currentChatId || messages.length === 0}
           className="flex items-center justify-center w-8 h-8 rounded-lg text-muted-foreground hover:text-foreground hover:bg-foreground/5 transition-colors disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
           title="New Chat"
         >
@@ -619,7 +650,7 @@ export function Chat() {
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-3 py-4 space-y-3">
+      <div className={cn("flex-1 min-h-0 px-3 py-4 space-y-3", isLoadingMessages && "animate-pulse", messages.length === 0 ? "overflow-y-hidden" : "overflow-y-auto")}>
         {isLoadingMessages ? (
           <div className="space-y-3">
             {[...Array(3)].map((_, i) => (
@@ -635,9 +666,34 @@ export function Chat() {
             ))}
           </div>
         ) : messages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full text-muted-foreground/60 overflow-y-hidden">
-            <Bot className="w-8 h-8 mb-2" strokeWidth={1.5} />
-            <p className="text-sm">Start a conversation</p>
+          <div className="flex flex-col h-full overflow-y-hidden px-4 pb-6">
+            <div className="flex-1 flex flex-col justify-start">
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, ease: 'easeOut' }}
+                className="space-y-3 pt-6"
+              >
+                <div className="space-y-1">
+                  <motion.h2
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3, delay: 0.05, ease: 'easeOut' }}
+                    className="text-2xl font-semibold text-foreground"
+                  >
+                    Hello there!
+                  </motion.h2>
+                  <motion.p
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3, delay: 0.1, ease: 'easeOut' }}
+                    className="text-lg text-muted-foreground/80"
+                  >
+                    How can I help you today?
+                  </motion.p>
+                </div>
+              </motion.div>
+            </div>
           </div>
         ) : (
           messages.map(message => {
@@ -693,7 +749,7 @@ export function Chat() {
       </div>
 
       {/* Input */}
-      <div className="border-t border-foreground/5 p-3 space-y-2">
+      <div className="border-t border-foreground/5 p-3 space-y-2 bg-background sticky bottom-0">
         {/* Attachments display */}
         {attachments.length > 0 && (
           <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
@@ -808,18 +864,29 @@ export function Chat() {
                 className="absolute bottom-full left-0 mb-2 w-72 bg-background border border-foreground/10 rounded-xl shadow-lg overflow-hidden animate-in fade-in zoom-in-95 duration-100"
               >
                 <div className="p-2 border-b border-foreground/5">
-                  <div className="relative">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground/50" />
-                    <input
-                      type="text"
-                      placeholder="Search memories..."
-                      value={memorySearch}
-                      onChange={(e) => setMemorySearch(e.target.value)}
-                      autoFocus
-                      className="w-full pl-8 pr-3 py-2 text-sm bg-foreground/5 rounded-lg border-0 focus:outline-none focus:ring-1 focus:ring-foreground/10 placeholder:text-muted-foreground/40"
-                    />
-                  </div>
-                </div>
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground/50" />
+                <input
+                  type="text"
+                  placeholder="Search memories..."
+                  value={memorySearch}
+                  onChange={(e) => setMemorySearch(e.target.value)}
+                  autoFocus
+                  className="w-full pl-8 pr-3 py-2 text-sm bg-foreground/5 rounded-lg border-0 focus:outline-none focus:ring-1 focus:ring-foreground/10 placeholder:text-muted-foreground/40"
+                />
+              </div>
+              <div className="mt-2">
+                <SpaceSelector
+                  value={selectedSpace}
+                  spaces={[{ id: 'all' }, ...spaces]}
+                  onChange={(space) => {
+                    setSelectedSpace(space);
+                    fetchMemories(memorySearch, space);
+                  }}
+                  onAddSpace={() => setIsSpaceDialogOpen(true)}
+                />
+              </div>
+            </div>
                 <div className="max-h-60 overflow-y-auto p-1">
                   {isLoadingMemories ? (
                     <div className="flex items-center justify-center py-8">
@@ -925,6 +992,26 @@ export function Chat() {
           </div>
         </div>
       )}
+      <AddSpaceDialog
+        isOpen={isSpaceDialogOpen}
+        onClose={() => setIsSpaceDialogOpen(false)}
+        onSave={(space) => {
+          const trimmed = space.id.trim();
+          if (!trimmed) return;
+          setSpaces((prev) => {
+            const exists = prev.find((s) => s.id === trimmed);
+            if (exists) {
+              return prev.map((s) => s.id === trimmed ? space : s);
+            }
+            return [...prev, space];
+          });
+          setSelectedSpace(trimmed);
+          setIsSpaceDialogOpen(false);
+          if (showMemoryPicker) {
+            fetchMemories(memorySearch, trimmed);
+          }
+        }}
+      />
     </div>
   );
 }

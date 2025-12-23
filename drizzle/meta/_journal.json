@@ -8,6 +8,20 @@
       "when": 1766387760172,
       "tag": "0000_low_patch",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1766473299460,
+      "tag": "0001_medical_newton_destine",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1766473596765,
+      "tag": "0002_sour_violations",
+      "breakpoints": true
     }
   ]
 }

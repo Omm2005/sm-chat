@@ -175,3 +175,30 @@ export const messagesRelations = relations(messages, ({ one }) => ({
 export const usersChatsRelations = relations(users, ({ many }) => ({
   chats: many(chats),
 }));
+
+export const spaces = createTable(
+  "space",
+  (d) => ({
+    id: d.varchar({ length: 255 }).notNull().primaryKey(),
+    userId: d
+      .varchar({ length: 255 })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: d.varchar({ length: 255 }).notNull(),
+    color: d.varchar({ length: 20 }),
+    createdAt: d
+      .timestamp({ withTimezone: true })
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: d
+      .timestamp({ withTimezone: true })
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
+  }),
+  (t) => [index("space_user_idx").on(t.userId)]
+);
+
+export const spacesRelations = relations(spaces, ({ one }) => ({
+  user: one(users, { fields: [spaces.userId], references: [users.id] }),
+}));

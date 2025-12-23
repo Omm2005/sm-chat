@@ -24,7 +24,14 @@ const Menu = (props: Props) => {
       const isMobile = useIsMobile()
 
   return (
-      <div className='flex gap-2 bg-muted p-2 rounded-2xl' >
+      <div className={cn(
+        'flex gap-2 bg-muted p-2 rounded-2xl',
+        isMobile && 'bg-transparent p-0 rounded-none',
+      )} >
+        {
+            !isMobile &&
+            <>
+
         <Button variant={pathname === '/memory' ? 'default' : 'ghost'} className={cn('rounded-xl cursor-pointer')} onClick={() => {
             router.push('/memory')
         }}>
@@ -36,6 +43,8 @@ const Menu = (props: Props) => {
             Graph
         </Button>
         <Separator orientation='vertical' className='h-8 bg-muted-foreground'/>
+                    </>
+        }
             <Toggle   
               variant="outline"
               pressed={!isCollapsed}
@@ -46,7 +55,7 @@ const Menu = (props: Props) => {
               )}
             >
                 <MessageCircle className='size-4' />
-                {!isMobile && "Chat" }
+                Chat
             </Toggle>
     </div>
   )

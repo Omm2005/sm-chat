@@ -6,8 +6,17 @@ import { Plus } from 'lucide-react';
 import { AddMemoryDialog } from './AddMemoryDialog';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
+import type { Space } from '@/types/space';
 
-export function AddMemoryButton({ onAdded }: { onAdded?: () => void }) {
+interface AddMemoryButtonProps {
+  onAdded?: () => void;
+  spaceId?: string;
+  spaces?: Space[];
+  onSpaceCreated?: (space: Space) => void;
+  onQueueEvent?: (event: { id: string; type: 'start' | 'success' | 'error'; title?: string; message?: string }) => void;
+}
+
+export function AddMemoryButton({ onAdded, spaceId, spaces, onSpaceCreated, onQueueEvent }: AddMemoryButtonProps) {
   const [isMemoryDialogOpen, setIsMemoryDialogOpen] = useState(false);
   const isMobile = useIsMobile();
 
@@ -31,6 +40,10 @@ export function AddMemoryButton({ onAdded }: { onAdded?: () => void }) {
         isOpen={isMemoryDialogOpen} 
         onClose={() => setIsMemoryDialogOpen(false)} 
         onAdded={onAdded}
+        spaceId={spaceId}
+        spaces={spaces}
+        onSpaceCreated={onSpaceCreated}
+        onQueueEvent={onQueueEvent}
       />
     </>
   );

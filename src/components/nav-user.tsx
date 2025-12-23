@@ -1,5 +1,6 @@
 'use client'
 import {
+  ArrowUpRight,
   BadgeCheck,
   Bell,
   ChevronsUpDown,
@@ -25,6 +26,9 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { ThemeSwitcher } from '@/components/ui/shadcn-io/theme-switcher'
 import { useSession, signOut } from "next-auth/react"
+import { useIsMobile } from "@/hooks/use-mobile"
+import { useRouter } from "next/navigation"
+import { cn } from "@/lib/utils"
 interface UserData {
   name: string
   email: string
@@ -42,6 +46,8 @@ const getDefaultUser = (): UserData => ({
 export function NavUser(props: Props) {
       const { data: session, status } = useSession()
     const { user } = session || {}
+    const isMobile = useIsMobile()
+    const router = useRouter()
 
     if(status === "loading") {
         return <Skeleton className="h-8 w-8 rounded-lg" />
@@ -61,17 +67,24 @@ export function NavUser(props: Props) {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <div 
-            className="flex justify-center items-center cursor-pointer gap-2 p-2 rounded-2xl bg-muted data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+            className={cn("flex justify-center items-center cursor-pointer gap-2 p-2 rounded-2xl bg-muted data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground",
+              isMobile && "p-0 bg-transparent rounded-none"
+            )}
             >
                 <Avatar className="h-10 w-10 rounded-lg">
                 <AvatarImage src={user.image!} alt={user.name!} />
                 <AvatarFallback className="rounded-lg">CN</AvatarFallback>
               </Avatar>
+              {
+                !isMobile && 
+                <>
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate text-[10px] text-muted-foreground">Account</span>
                 <span className="truncate font-semibold">{user.name}</span>
               </div>
               <ChevronsUpDown className="ml-auto size-4" />
+                </>
+              }
             </div>
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -92,19 +105,24 @@ export function NavUser(props: Props) {
                 </div>
               </div>
             </DropdownMenuLabel>
+            {
+              isMobile &&
+              <>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem>
-                <Sparkles />
-                Upgrade to Pro
+              <DropdownMenuItem className="flex w-full h-auto justify-between items-center" onClick={() => router.push('/memory')}>
+                Memory
+                <ArrowUpRight className="ml-2 size-4" />
+              </DropdownMenuItem>
+              <DropdownMenuItem className="flex w-full h-auto justify-between items-center" onClick={() => router.push('/graph')}>
+                Graph
+                <ArrowUpRight className="ml-2 size-4" />
               </DropdownMenuItem>
             </DropdownMenuGroup>
+              </>
+            }
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem>
-                <BadgeCheck />
-                Account
-              </DropdownMenuItem>
               <DropdownMenuItem>
                 <CreditCard />
                 Billing

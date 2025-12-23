@@ -5,11 +5,9 @@ import { type Metadata } from "next";
 import { Space_Grotesk } from "next/font/google";
 import { SessionProvider } from "next-auth/react";
 import { ThemeProvider } from "@/components/Provider/theme-provider";
-import Image from "next/image";
-import blob from "@/../public/noiseblob.png"
 import { SidebarProvider } from "@/hooks/use-sidebar";
-import { ChatProvider } from "@/hooks/use-chat-context";
 import { AuthenticatedLayout } from "@/components/AuthenticatedLayout";
+import { ChatProvider } from "@/hooks/use-chat-context";
 
 
 export const metadata: Metadata = {
@@ -36,13 +34,11 @@ export default function RootLayout({
             enableSystem
             disableTransitionOnChange
           >
-            <SidebarProvider>
-              <ChatProvider>
+
+                <SidebarProvider>
+                  <ChatProvider>
                 <AuthenticatedLayout>
-                  {children}
-                </AuthenticatedLayout>
-              </ChatProvider>
-            </SidebarProvider>
+            {children}
             {/* Noise blob accent */}
             {/* <Image
               src={blob}
@@ -51,7 +47,11 @@ export default function RootLayout({
               height={blob.height}
               aria-hidden
               className="pointer-events-none fixed -left-32 -bottom-40 opacity-80 dark:opacity-60 blur-3xl z-0"
-            /> */}
+              /> */}
+              </AuthenticatedLayout>
+                  </ChatProvider>
+
+          </SidebarProvider>
           </ThemeProvider>
         </SessionProvider>
       </body>
